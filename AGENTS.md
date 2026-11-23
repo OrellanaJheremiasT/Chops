@@ -21,7 +21,7 @@ Estas reglas se aplican a todo el repositorio. Antes de modificar un módulo, le
 
 1. Comprueba los requisitos y casos de error. Verifica que el cambio respeta los contratos y los datos existentes.
 2. Añade una regresión para las reglas críticas modificadas. Para inventario comprueba ambos saldos y el historial tanto en éxito como en rechazo.
-3. Desde `apps/web`, ejecuta `npm ci`, `npm run lint`, `npm test` y `npm run build`. Desde `services/api`, ejecuta `./mvnw clean verify` (en Windows, `.\mvnw.cmd clean verify`). Usa Node 24 y JDK 21.
+3. Desde `apps/web`, ejecuta `npm ci`, `npm run lint`, `npm test` y `npm run build`. Desde `services/api`, ejecuta `./mvnw clean verify` (en Windows, `\.mvnw.cmd clean verify`). Usa Node 24 y JDK 25.
 4. Recorre los flujos afectados con datos de la fuente correspondiente. Si se toca el límite demo/API, comprueba Pages bajo `/Chops/` y un backend real. Si cambia la interfaz, verifica ES/EN, temas y vista móvil.
 5. Revisa el diff, nombres, duplicaciones y documentación. Registra pruebas, limitaciones y deuda pendiente. CI debe pasar antes de integrar en `dev`.
 
