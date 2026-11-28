@@ -14,11 +14,12 @@ import org.springframework.web.server.ResponseStatusException;
 
 import com.stockflow.catalog.dto.ProductRequest;
 import com.stockflow.catalog.service.ProductService;
-import com.stockflow.inventory.dto.InventoryMovementRequest;
+import com.stockflow.inventory.dto.MovementRequest;
 import com.stockflow.inventory.service.InventoryService;
 import com.stockflow.locations.dto.BranchRequest;
 import com.stockflow.locations.service.LocationService;
 
+/** Verifica las reglas y los resultados observables de SaleService. */
 class SaleServiceTest {
 
     private final ProductService products = new ProductService();
@@ -28,6 +29,7 @@ class SaleServiceTest {
 
     private long locationId;
 
+    /** Prepara datos y servicios independientes para cada prueba. */
     @BeforeEach
     void setUp() {
         products.create(new ProductRequest(
@@ -38,7 +40,7 @@ class SaleServiceTest {
 
         var branch = locations.createBranch(
                 new BranchRequest("Centro", "Av. Central 123", true));
-        locationId = locations.findAllLocations().stream()
+        locationId = locations.findLocations().stream()
                 .filter(location -> Long.valueOf(branch.id()).equals(location.branchId()))
                 .filter(location -> location.type().equals("exhibition"))
                 .findFirst()
@@ -49,8 +51,9 @@ class SaleServiceTest {
         receive("AGUA-B", 2);
     }
 
+    /** Comprueba el precio de catálogo y el descuento de unidades al vender. */
     @Test
-    void saleUsesCatalogPriceAndRecordsTheInventoryExit() {
+    void salePricesAndDebitsStock() {
         var sale = sales.register(locationId, List.of(
                 new SaleService.RequestedLine(" agua-a ", 1),
                 new SaleService.RequestedLine("AGUA-A", 2)));
@@ -66,15 +69,16 @@ class SaleServiceTest {
         var movements = inventory.findMovements("AGUA-A", locationId);
         assertEquals(2, movements.size()); // The initial IN and the sale OUT.
         var out = movements.getFirst();
-        assertEquals(InventoryMovementRequest.Kind.OUT, out.kind());
+        assertEquals(MovementRequest.Kind.OUT, out.kind());
         assertEquals(Long.valueOf(locationId), out.fromLocationId());
         assertNull(out.toLocationId());
         assertEquals(3L, out.quantity());
         assertEquals("Sale #" + sale.id(), out.reason());
     }
 
+    /** Comprueba que la falta de stock en la última línea conserve saldos e historial. */
     @Test
-    void insufficientStockOnLastLineLeavesBothBalancesAndHistoryIntact() {
+    void lastShortageRejectsSale() {
         var balancesBefore = inventory.findBalances(null, locationId, null);
         var movementsBefore = inventory.findMovements(null, locationId);
         var salesBefore = sales.findAll();
@@ -91,8 +95,9 @@ class SaleServiceTest {
         assertEquals(salesBefore, sales.findAll());
     }
 
+    /** Comprueba el saldo contra el total de las líneas repetidas. */
     @Test
-    void repeatedSkuCannotSpendTheSameStockTwice() {
+    void duplicateSkuCannotOversell() {
         var balancesBefore = inventory.findBalances(null, locationId, null);
         var movementsBefore = inventory.findMovements(null, locationId);
 
@@ -107,12 +112,14 @@ class SaleServiceTest {
         assertTrue(sales.findAll().isEmpty());
     }
 
+    /** Registra una entrada para preparar existencias. */
     private void receive(String sku, long quantity) {
-        inventory.register(new InventoryMovementRequest(
-                InventoryMovementRequest.Kind.IN,
+        inventory.register(new MovementRequest(
+                MovementRequest.Kind.IN,
                 sku, null, locationId, quantity, "Initial stock"));
     }
 
+    /** Lee las unidades de prueba en la ubicación indicada. */
     private long balance(String sku) {
         return inventory.findBalances(null, locationId, sku).getFirst().quantity();
     }
