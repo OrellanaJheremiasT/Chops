@@ -15,6 +15,7 @@ const reasons: LossReason[] = [
   "Confirmed Theft",
   "Other",
 ];
+/** Gestiona el registro y la consulta de mermas demo. */
 export default function LossesPage() {
   const { t, language } = useLanguage();
   const { balances, operations, reportLoss } = useOperations();
@@ -33,6 +34,7 @@ export default function LossesPage() {
       s + o.quantity * (demoItems.find((i) => i.sku === o.sku)?.cost ?? 0),
     0,
   );
+  /** Envía los datos de la merma al registro demo. */
   function submit(e: FormEvent) {
     e.preventDefault();
     setError("");
