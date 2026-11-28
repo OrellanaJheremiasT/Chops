@@ -20,6 +20,7 @@ class ProductControllerTest {
     @Autowired
     private MockMvc mockMvc;
 
+    /** Construye el cuerpo JSON de la petición de prueba. */
     private static String product(String sku) {
         return """
                 {"name":"Test","category":"Cat","price":1.50,
@@ -27,6 +28,7 @@ class ProductControllerTest {
                 """.formatted(sku);
     }
 
+    /** Comprueba el alta de un producto y sus variantes. */
     @Test
     void createsProduct() throws Exception {
         mockMvc.perform(post("/api/v1/products")
@@ -36,8 +38,9 @@ class ProductControllerTest {
                 .andExpect(jsonPath("$.variants[0].sku").value("CTRL-CREATE-1"));
     }
 
+    /** Comprueba el rechazo de códigos de variante duplicados. */
     @Test
-    void duplicateSkuReturnsConflictWithDetail() throws Exception {
+    void duplicateSkuConflict() throws Exception {
         mockMvc.perform(post("/api/v1/products")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(product("CTRL-DUP-1")));
@@ -49,16 +52,18 @@ class ProductControllerTest {
                 .andExpect(jsonPath("$.detail").value("SKU already exists: CTRL-DUP-1"));
     }
 
+    /** Comprueba el rechazo HTTP de un cuerpo inválido. */
     @Test
-    void invalidBodyReturnsBadRequest() throws Exception {
+    void invalidBodyIs400() throws Exception {
         mockMvc.perform(post("/api/v1/products")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"\",\"category\":\"\",\"price\":-1,\"variants\":[]}"))
                 .andExpect(status().isBadRequest());
     }
 
+    /** Verifica la respuesta de producto inexistente. */
     @Test
-    void unknownProductReturnsNotFoundWithDetail() throws Exception {
+    void unknownProductDetail() throws Exception {
         mockMvc.perform(get("/api/v1/products/999999"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.detail").value("Product not found"));
