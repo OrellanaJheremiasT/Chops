@@ -17,6 +17,7 @@ public class CorsConfig implements WebMvcConfigurer {
 
     private final String[] allowedOrigins;
 
+    /** Prepara la lista de orígenes permitidos a partir de la configuración. */
     public CorsConfig(
             @Value("${chops.cors.allowed-origins:}") String[] allowedOrigins) {
         this.allowedOrigins = Arrays.stream(allowedOrigins)
@@ -25,6 +26,7 @@ public class CorsConfig implements WebMvcConfigurer {
                 .toArray(String[]::new);
     }
 
+    /** Configura los orígenes que pueden acceder a la API desde el navegador. */
     @Override
     public void addCorsMappings(CorsRegistry registry) {
         if (allowedOrigins.length == 0) {
