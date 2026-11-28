@@ -15,8 +15,10 @@ import { itemLabel, matchesItem } from "../demo/operationsHelpers";
 import type { Area } from "../demo/OperationsContext";
 import "../styles/stock-movements.css";
 
+/** Distingue la entrada, salida y transferencia de unidades. */
 type Kind = "in" | "out" | "transfer";
-export default function StockMovementsPage() {
+/** Presenta el formulario y el historial de movimientos demo. */
+export default function DemoMovements() {
   const { t, language } = useLanguage();
   const { balances, operations, items, register } = useOperations();
   const [kind, setKind] = useState<Kind>("in");
@@ -38,6 +40,7 @@ export default function StockMovementsPage() {
   const daily = operations.filter(
     (op) => new Date(op.createdAt).toDateString() === today,
   );
+  /** Suma las unidades de las operaciones del tipo indicado. */
   const total = (k: Kind) =>
     daily
       .filter((op) => op.kind === k)
@@ -53,6 +56,7 @@ export default function StockMovementsPage() {
       .toLowerCase();
     return text.includes(historySearch.toLowerCase());
   });
+  /** Valida y registra el movimiento en el inventario demo. */
   function submit(e: FormEvent) {
     e.preventDefault();
     setError("");

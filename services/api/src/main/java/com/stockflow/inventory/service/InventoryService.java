@@ -20,14 +20,14 @@ import org.springframework.web.server.ResponseStatusException;
 import com.stockflow.catalog.dto.ProductRequest;
 import com.stockflow.catalog.dto.ProductResponse;
 import com.stockflow.catalog.service.ProductService;
-import com.stockflow.inventory.dto.InventoryBalanceResponse;
-import com.stockflow.inventory.dto.InventoryMovementRequest;
-import com.stockflow.inventory.dto.InventoryMovementResponse;
+import com.stockflow.inventory.dto.BalanceResponse;
+import com.stockflow.inventory.dto.MovementRequest;
+import com.stockflow.inventory.dto.MovementResponse;
 import com.stockflow.inventory.model.StockKey;
 import com.stockflow.locations.dto.BranchRequest;
 import com.stockflow.locations.dto.BranchResponse;
-import com.stockflow.locations.dto.StorageLocationRequest;
-import com.stockflow.locations.dto.StorageLocationResponse;
+import com.stockflow.locations.dto.LocationRequest;
+import com.stockflow.locations.dto.LocationResponse;
 import com.stockflow.locations.service.LocationService;
 
 /** One service monitor coordinates the balance ledger, history, and writes that could invalidate inventory references. */
@@ -37,12 +37,16 @@ public class InventoryService {
     private final ProductService products;
     private final LocationService locations;
 
+    /** Unidades disponibles por par de SKU y ubicación. */
     private final Map<StockKey, Long> balances = new LinkedHashMap<>();
 
-    private final Deque<InventoryMovementResponse> history = new ArrayDeque<>();
+    /** Movimientos del inventario, del más reciente al más antiguo. */
+    private final Deque<MovementResponse> history = new ArrayDeque<>();
 
+    /** Siguiente identificador del historial de movimientos. */
     private long nextMovementId = 1;
 
+    /** Comparte catálogo y ubicaciones para validar los extremos de cada movimiento. */
     public InventoryService(
             ProductService products,
             LocationService locations) {
@@ -51,7 +55,8 @@ public class InventoryService {
     }
 
     // Include zero balances for catalog SKUs so untouched variants remain visible within the requested location scope.
-    public synchronized List<InventoryBalanceResponse> findBalances(
+    /** Incluye variantes sin existencias y aplica los filtros de ubicación y SKU. */
+    public synchronized List<BalanceResponse> findBalances(
             Long branchId,
             Long locationId,
             String skuFilter) {
@@ -78,9 +83,9 @@ public class InventoryService {
                         || normalizedSku.equals(sku))
                 .toList();
 
-        List<InventoryBalanceResponse> result = new ArrayList<>();
+        List<BalanceResponse> result = new ArrayList<>();
 
-        for (StorageLocationResponse location : locations.findAllLocations()) {
+        for (LocationResponse location : locations.findLocations()) {
 
             if (branchId != null
                     && !Objects.equals(branchId, location.branchId())) {
@@ -95,7 +100,7 @@ public class InventoryService {
             for (String sku : skus) {
                 StockKey key = new StockKey(sku, location.id());
 
-                result.add(new InventoryBalanceResponse(
+                result.add(new BalanceResponse(
                         sku,
                         location.id(),
                         location.branchId(),
@@ -107,7 +112,8 @@ public class InventoryService {
         return result;
     }
 
-    public synchronized List<InventoryMovementResponse> findMovements(
+    /** Filtra el historial por SKU y por cualquiera de los extremos del movimiento. */
+    public synchronized List<MovementResponse> findMovements(
             String skuFilter,
             Long locationId) {
         String normalized = skuFilter == null
@@ -127,8 +133,9 @@ public class InventoryService {
                 .toList();
     }
 
-    public synchronized InventoryMovementResponse register(
-            InventoryMovementRequest request) {
+    /** Valida origen, destino y cantidad antes de modificar los saldos y el historial. */
+    public synchronized MovementResponse register(
+            MovementRequest request) {
         String sku = request.sku()
                 .trim()
                 .toUpperCase(Locale.ROOT);
@@ -169,11 +176,11 @@ public class InventoryService {
         }
 
         if (fromId != null) {
-            requireActiveLocation(fromId);
+            requireActive(fromId);
         }
 
         if (toId != null) {
-            requireActiveLocation(toId);
+            requireActive(toId);
         }
 
         StockKey fromKey = fromId == null
@@ -210,7 +217,7 @@ public class InventoryService {
             balances.put(toKey, toBefore + quantity);
         }
 
-        InventoryMovementResponse movement = new InventoryMovementResponse(
+        MovementResponse movement = new MovementResponse(
                 nextMovementId++,
                 Instant.now(),
                 request.kind(),
@@ -227,7 +234,8 @@ public class InventoryService {
         return movement;
     }
 
-    public synchronized void requireAvailableForOut(
+    /** Comprueba que el SKU pueda salir de la ubicación activa en la cantidad solicitada. */
+    public synchronized void requireStock(
         String sku,
         long locationId,
         long quantity) {
@@ -236,7 +244,7 @@ public class InventoryService {
     }
 
     requireSku(sku);
-    requireActiveLocation(locationId);
+    requireActive(locationId);
 
     long available = balances.getOrDefault(new StockKey(sku, locationId), 0L);
     if (available < quantity) {
@@ -244,6 +252,7 @@ public class InventoryService {
     }
 }
 
+    /** Exige que el código corresponda a una variante del catálogo. */
     private void requireSku(String sku) {
         boolean exists = products.findAll().stream()
                 .flatMap(product -> product.variants().stream())
@@ -256,8 +265,9 @@ public class InventoryService {
         }
     }
 
-    private void requireActiveLocation(long locationId) {
-        StorageLocationResponse location = locations.findLocation(locationId);
+    /** Comprueba la actividad de la ubicación y de la sucursal asociada. */
+    private void requireActive(long locationId) {
+        LocationResponse location = locations.findLocation(locationId);
 
         if (!location.active()) {
             throw conflict("Location is inactive");
@@ -271,14 +281,16 @@ public class InventoryService {
     }
 
     // History keeps protecting a SKU after its remaining stock reaches zero.
-    private boolean hasSkuReferences(String sku) {
+    /** Detecta referencias en saldos o movimientos que impiden eliminar el registro. */
+    private boolean referencesSku(String sku) {
         return balances.keySet().stream()
                 .anyMatch(key -> key.sku().equals(sku))
                 || history.stream()
                         .anyMatch(movement -> movement.sku().equals(sku));
     }
 
-    private boolean hasLocationReferences(long id) {
+    /** Detecta referencias en saldos o movimientos que impiden eliminar el registro. */
+    private boolean referencesLocation(long id) {
         return balances.keySet().stream()
                 .anyMatch(key -> key.locationId() == id)
                 || history.stream()
@@ -288,15 +300,17 @@ public class InventoryService {
     }
 
     // Keep active-state and reference checks atomic with register() across services.
+    /** Aplica los cambios de nombre, dirección o actividad de la sucursal. */
     public synchronized BranchResponse updateBranch(long id, BranchRequest request) {
         return locations.updateBranch(id, request);
     }
 
+    /** Comprueba las referencias de todas las variantes antes de borrar el producto. */
     public synchronized void deleteProduct(long productId) {
         var product = products.findById(productId);
 
         for (var variant : product.variants()) {
-            if (hasSkuReferences(variant.sku())) {
+            if (referencesSku(variant.sku())) {
                 throw conflict(
                         "Cannot delete a product with inventory history");
             }
@@ -304,6 +318,7 @@ public class InventoryService {
         products.delete(productId);
     }
 
+    /** Impide retirar una variante con referencias de inventario. */
     public synchronized ProductResponse updateProduct(
             long productId,
             ProductRequest request) {
@@ -315,7 +330,7 @@ public class InventoryService {
 
         for (var variant : current.variants()) {
             if (!nextSkus.contains(variant.sku())
-                    && hasSkuReferences(variant.sku())) {
+                    && referencesSku(variant.sku())) {
                 throw conflict(
                         "Cannot remove a SKU with inventory history");
             }
@@ -323,22 +338,24 @@ public class InventoryService {
         return products.update(productId, request);
     }
 
+    /** Comprueba las referencias de inventario antes de eliminar la ubicación. */
     public synchronized void deleteLocation(long id) {
         locations.findLocation(id);
 
-        if (hasLocationReferences(id)) {
+        if (referencesLocation(id)) {
             throw conflict(
                     "Cannot delete a location with inventory history");
         }
         locations.deleteLocation(id);
     }
 
+    /** Protege las ubicaciones con historial antes de borrar la sucursal. */
     public synchronized void deleteBranch(long id) {
         locations.findBranch(id);
 
-        for (var location : locations.findAllLocations()) {
+        for (var location : locations.findLocations()) {
             if (Objects.equals(location.branchId(), id)
-                    && hasLocationReferences(location.id())) {
+                    && referencesLocation(location.id())) {
                 throw conflict(
                         "Cannot delete a branch with inventory history");
             }
@@ -346,16 +363,17 @@ public class InventoryService {
         locations.deleteBranch(id);
     }
 
-    public synchronized StorageLocationResponse updateLocation(
+    /** Protege la identidad y el estado de las ubicaciones utilizadas por inventario. */
+    public synchronized LocationResponse updateLocation(
             long id,
-            StorageLocationRequest request) {
+            LocationRequest request) {
         var current = locations.findLocation(id);
 
         boolean changedIdentity = !Objects.equals(current.branchId(), request.branchId())
                 || !current.type().equalsIgnoreCase(
                         request.type());
 
-        if (changedIdentity && hasLocationReferences(id)) {
+        if (changedIdentity && referencesLocation(id)) {
             throw conflict(
                     "Cannot change location type or branch after stock movements");
         }
@@ -372,12 +390,14 @@ public class InventoryService {
         return locations.updateLocation(id, request);
     }
 
+    /** Construye un error HTTP 400 con el detalle de la operación inválida. */
     private ResponseStatusException badRequest(String message) {
         return new ResponseStatusException(
                 HttpStatus.BAD_REQUEST,
                 message);
     }
 
+    /** Construye un error HTTP 409 para un conflicto con el estado actual. */
     private ResponseStatusException conflict(String message) {
         return new ResponseStatusException(
                 HttpStatus.CONFLICT,

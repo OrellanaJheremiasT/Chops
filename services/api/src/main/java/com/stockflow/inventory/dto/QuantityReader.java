@@ -7,7 +7,8 @@ import tools.jackson.databind.ValueDeserializer;
 
 // Limit exact decimal-to-integer conversion to movement quantities so unrelated JSON fields keep their normal coercion rules.
 /** A decimal token may represent whole units, but rounding it would change stock. */
-final class MovementQuantityDeserializer extends ValueDeserializer<Long> {
+final class QuantityReader extends ValueDeserializer<Long> {
+    /** Lee unidades enteras sin truncar cantidades fraccionarias. */
     @Override
     public Long deserialize(JsonParser parser, DeserializationContext context) {
         if (!parser.hasToken(JsonToken.VALUE_NUMBER_FLOAT)) {

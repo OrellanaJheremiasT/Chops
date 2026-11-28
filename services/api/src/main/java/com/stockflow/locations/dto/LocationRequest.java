@@ -7,7 +7,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 /** Location validation combines request constraints with service rules about branch ownership and area type. */
-public record StorageLocationRequest(
+public record LocationRequest(
 
     @NotBlank
     @Size(max = 120)

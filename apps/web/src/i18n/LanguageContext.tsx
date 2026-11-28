@@ -4,6 +4,7 @@ import type { ReactNode } from "react"
 import { readStorage, writeStorage } from "../utils/safeStorage"
 import { LanguageContext } from "./languageHook"
 
+/** Representa uno de los idiomas disponibles. */
 export type Language = "en" | "es"
 
 const spanish: Record<string, string> = {
@@ -278,12 +279,14 @@ const spanish: Record<string, string> = {
 
 }
 
-export type LanguageContextValue = {
+/** Agrupa el idioma activo y los controles de traducción. */
+export type LanguageApi = {
   language: Language
   setLanguage: (language: Language) => void
   t: (text: string) => string
 }
 
+/** Comparte el idioma seleccionado con la interfaz. */
 export function LanguageProvider({ children }: { children: ReactNode }) {
   const [language, setLanguage] = useState<Language>(() =>
     readStorage("chops-language") === "es" ? "es" : "en",
@@ -292,6 +295,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     writeStorage("chops-language", language)
     document.documentElement.lang = language
   }, [language])
+  /** Obtiene la traducción del texto para el idioma actual. */
   const t = (text: string) => language === "es" ? spanish[text] ?? text : text
   return (
     <LanguageContext.Provider value={{ language, setLanguage, t }}>

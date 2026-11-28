@@ -16,6 +16,7 @@ import { DialogContext } from "./dialogContext";
 import type { DialogOptions } from "./dialogContext";
 import "./DialogProvider.css";
 
+/** Conserva una solicitud de diálogo hasta que se atienda. */
 type DialogRequest = {
   id: number;
   kind: "confirm" | "alert";
@@ -23,6 +24,7 @@ type DialogRequest = {
   resolve: (accepted: boolean) => void;
 };
 
+/** Atiende las solicitudes de diálogo y resuelve su resultado. */
 export default function DialogProvider({
   children,
 }: {
@@ -44,6 +46,7 @@ export default function DialogProvider({
   const titleId = useId();
   const messageId = useId();
 
+  /** Atiende el siguiente diálogo pendiente. */
   const showNext = useCallback(() => {
     if (activeRef.current) return;
 
@@ -54,6 +57,7 @@ export default function DialogProvider({
     setActive(next);
   }, []);
 
+  /** Encola una solicitud y devuelve una promesa para su respuesta. */
   const request = useCallback(
     (
       kind: "confirm" | "alert",
@@ -72,12 +76,14 @@ export default function DialogProvider({
     [showNext]
   );
 
+  /** Espera la decisión del usuario antes de continuar. */
   const confirm = useCallback(
     (options: DialogOptions) =>
       request("confirm", options),
     [request]
   );
 
+  /** Espera que el usuario cierre el aviso. */
   const alert = useCallback(
     async (options: DialogOptions): Promise<void> => {
       await request("alert", options);
@@ -85,6 +91,7 @@ export default function DialogProvider({
     [request]
   );
 
+  /** Resuelve la solicitud activa y pasa al siguiente diálogo. */
   const closeDialog = useCallback(
     (accepted: boolean) => {
       const current = activeRef.current;
@@ -115,6 +122,7 @@ export default function DialogProvider({
       }
     });
 
+    /** Gestiona el cierre y el recorrido del foco dentro del diálogo. */
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
         event.preventDefault();

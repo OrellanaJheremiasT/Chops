@@ -4,6 +4,7 @@ import type { LocationType } from "./locations";
 
 export const inventoryDemoMode = demoMode;
 
+/** Representa las unidades de una variante en una ubicación. */
 export type InventoryBalance = {
   sku: string;
   locationId: number;
@@ -12,9 +13,11 @@ export type InventoryBalance = {
   quantity: number;
 };
 
+/** Distingue la entrada, salida y transferencia de unidades. */
 export type MovementKind = "IN" | "OUT" | "TRANSFER";
 
-export type InventoryMovementRequest = {
+/** Describe el SKU, las unidades y las ubicaciones de una operación. */
+export type MovementRequest = {
   kind: MovementKind;
   sku: string;
   fromLocationId: number | null;
@@ -23,17 +26,20 @@ export type InventoryMovementRequest = {
   reason: string;
 };
 
-export type InventoryMovement = InventoryMovementRequest & {
+/** Añade identidad y fecha al movimiento registrado. */
+export type InventoryMovement = MovementRequest & {
   id: number;
   createdAt: string;
 };
 
+/** Limita la consulta de historial por SKU o ubicación. */
 type MovementFilters = {
   sku?: string;
   locationId?: number;
 };
 
-export async function listInventoryBalances(
+/** Consulta unidades por SKU y ubicación. */
+export async function listBalances(
   signal?: AbortSignal,
 ): Promise<InventoryBalance[]> {
   if (inventoryDemoMode) return [];
@@ -41,7 +47,8 @@ export async function listInventoryBalances(
   return apiGet<InventoryBalance[]>("/api/v1/inventory/balances", signal);
 }
 
-export async function listInventoryMovements(
+/** Consulta el historial de movimientos con los filtros indicados. */
+export async function listMovements(
   filters: MovementFilters = {},
   signal?: AbortSignal,
 ): Promise<InventoryMovement[]> {
@@ -65,8 +72,9 @@ export async function listInventoryMovements(
   );
 }
 
-export async function createInventoryMovement(
-  input: InventoryMovementRequest,
+/** Registra una entrada, salida o transferencia. */
+export async function createMovement(
+  input: MovementRequest,
   signal?: AbortSignal,
 ): Promise<InventoryMovement> {
   if (inventoryDemoMode) {

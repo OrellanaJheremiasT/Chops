@@ -5,6 +5,7 @@ import { Compass } from "lucide-react";
 import { useLanguage } from "../i18n/languageHook";
 import "./StatusPanel.css";
 
+/** Muestra la vista de ruta desconocida. */
 export default function NotFound() {
   const { t } = useLanguage();
 

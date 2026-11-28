@@ -19,6 +19,7 @@ const sampleSellers = [
   { sku: "SNK-CHIPS-45", qty: 41 },
   { sku: "DAI-MILK-1L", qty: 25 },
 ];
+/** Presenta los indicadores de inventario y actividad de la tienda. */
 export default function DashboardPage() {
   const { t } = useLanguage();
   const { items, balances, operations } = useOperations();

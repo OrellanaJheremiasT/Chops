@@ -3,8 +3,8 @@ package com.stockflow.locations.service;
 
 import com.stockflow.locations.dto.BranchRequest;
 import com.stockflow.locations.dto.BranchResponse;
-import com.stockflow.locations.dto.StorageLocationRequest;
-import com.stockflow.locations.dto.StorageLocationResponse;
+import com.stockflow.locations.dto.LocationRequest;
+import com.stockflow.locations.dto.LocationResponse;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -20,10 +20,12 @@ import java.util.Objects;
 @Service
 public class LocationService {
 
+    /** Sucursales en memoria indexadas por su identificador. */
     private final Map<Long, BranchResponse> branches =
             new LinkedHashMap<>();
 
-    private final Map<Long, StorageLocationResponse> locations =
+    /** Ubicaciones en memoria indexadas por su identificador. */
+    private final Map<Long, LocationResponse> locations =
             new LinkedHashMap<>();
 
     private long nextBranchId = 1;
@@ -31,10 +33,12 @@ public class LocationService {
 
     // BRANCHES
 
-    public synchronized List<BranchResponse> findAllBranches() {
+    /** Obtiene las sucursales registradas. */
+    public synchronized List<BranchResponse> findBranches() {
         return List.copyOf(branches.values());
     }
 
+    /** Busca una sucursal por su identificador. */
     public synchronized BranchResponse findBranch(long id) {
         BranchResponse branch = branches.get(id);
 
@@ -48,13 +52,14 @@ public class LocationService {
         return branch;
     }
 
+    /** Registra una sucursal con sus áreas iniciales. */
     public synchronized BranchResponse createBranch(
             BranchRequest request
     ) {
         String name = request.name().trim();
         String address = request.address().trim();
 
-        validateBranchName(name, -1);
+        checkBranchName(name, -1);
 
         long branchId = nextBranchId++;
 
@@ -67,14 +72,14 @@ public class LocationService {
 
         branches.put(branchId, branch);
 
-        addDefaultLocation(
+        addDefaultArea(
                 branchId,
                 "Exhibition",
                 "Products displayed for customers",
                 "exhibition"
         );
 
-        addDefaultLocation(
+        addDefaultArea(
                 branchId,
                 "Warehouse",
                 "Reserve inventory",
@@ -84,6 +89,7 @@ public class LocationService {
         return branch;
     }
 
+    /** Aplica los cambios de nombre, dirección o actividad de la sucursal. */
     public synchronized BranchResponse updateBranch(
             long id,
             BranchRequest request
@@ -91,7 +97,7 @@ public class LocationService {
         findBranch(id);
 
         String name = request.name().trim();
-        validateBranchName(name, id);
+        checkBranchName(name, id);
 
         BranchResponse updated = new BranchResponse(
                 id,
@@ -105,6 +111,7 @@ public class LocationService {
     }
 
     // NEW: Delete a branch and all its storage locations.
+    /** Elimina la sucursal y sus ubicaciones asociadas. */
     public synchronized void deleteBranch(long id) {
         findBranch(id);
 
@@ -118,7 +125,8 @@ public class LocationService {
         branches.remove(id);
     }
 
-    private void validateBranchName(
+    /** Comprueba la unicidad del nombre de la sucursal. */
+    private void checkBranchName(
             String name,
             long exceptId
     ) {
@@ -136,7 +144,8 @@ public class LocationService {
         }
     }
 
-    private void addDefaultLocation(
+    /** Crea una de las áreas iniciales de la sucursal. */
+    private void addDefaultArea(
             long branchId,
             String name,
             String description,
@@ -146,7 +155,7 @@ public class LocationService {
 
         locations.put(
                 id,
-                new StorageLocationResponse(
+                new LocationResponse(
                         id,
                         name,
                         description,
@@ -159,15 +168,17 @@ public class LocationService {
 
     // STORAGE LOCATIONS
 
-    public synchronized List<StorageLocationResponse>
-    findAllLocations() {
+    public synchronized List<LocationResponse>
+    /** Obtiene las ubicaciones registradas. */
+    findLocations() {
         return List.copyOf(locations.values());
     }
 
-    public synchronized StorageLocationResponse findLocation(
+    /** Busca una ubicación por su identificador. */
+    public synchronized LocationResponse findLocation(
             long id
     ) {
-        StorageLocationResponse location = locations.get(id);
+        LocationResponse location = locations.get(id);
 
         if (location == null) {
             throw new ResponseStatusException(
@@ -179,15 +190,16 @@ public class LocationService {
         return location;
     }
 
-    public synchronized StorageLocationResponse createLocation(
-            StorageLocationRequest request
+    /** Registra un área de almacenamiento o exhibición. */
+    public synchronized LocationResponse createLocation(
+            LocationRequest request
     ) {
         long id = nextLocationId;
 
-        StorageLocationResponse created =
+        LocationResponse created =
                 buildLocation(id, request);
 
-        validateLocationName(
+        checkLocationName(
                 created.name(),
                 created.branchId(),
                 -1
@@ -199,28 +211,29 @@ public class LocationService {
         return created;
     }
 
-    public synchronized StorageLocationResponse updateLocation(
+    /** Aplica los cambios de la ubicación indicada. */
+    public synchronized LocationResponse updateLocation(
             long id,
-            StorageLocationRequest request
+            LocationRequest request
     ) {
-        StorageLocationResponse previous = findLocation(id);
+        LocationResponse previous = findLocation(id);
 
-        StorageLocationResponse updated =
+        LocationResponse updated =
                 buildLocation(id, request);
 
-        validateLocationName(
+        checkLocationName(
                 updated.name(),
                 updated.branchId(),
                 id
         );
 
         // Validate a proposed location set before it becomes visible to readers.
-        Map<Long, StorageLocationResponse> candidate =
+        Map<Long, LocationResponse> candidate =
                 new LinkedHashMap<>(locations);
 
         candidate.put(id, updated);
 
-        validateRequiredLocations(
+        requireBranchAreas(
                 previous.branchId(),
                 candidate
         );
@@ -229,7 +242,7 @@ public class LocationService {
                 previous.branchId(),
                 updated.branchId()
         )) {
-            validateRequiredLocations(
+            requireBranchAreas(
                     updated.branchId(),
                     candidate
             );
@@ -239,15 +252,16 @@ public class LocationService {
         return updated;
     }
 
+    /** Elimina la ubicación identificada. */
     public synchronized void deleteLocation(long id) {
-        StorageLocationResponse existing = findLocation(id);
+        LocationResponse existing = findLocation(id);
 
-        Map<Long, StorageLocationResponse> candidate =
+        Map<Long, LocationResponse> candidate =
                 new LinkedHashMap<>(locations);
 
         candidate.remove(id);
 
-        validateRequiredLocations(
+        requireBranchAreas(
                 existing.branchId(),
                 candidate
         );
@@ -255,9 +269,10 @@ public class LocationService {
         locations.remove(id);
     }
 
-    private StorageLocationResponse buildLocation(
+    /** Normaliza el tipo y comprueba la relación con la sucursal. */
+    private LocationResponse buildLocation(
             long id,
-            StorageLocationRequest request
+            LocationRequest request
     ) {
         String type = request.type()
                 .trim()
@@ -284,7 +299,7 @@ public class LocationService {
             findBranch(branchId);
         }
 
-        return new StorageLocationResponse(
+        return new LocationResponse(
                 id,
                 request.name().trim(),
                 request.description() == null
@@ -296,7 +311,8 @@ public class LocationService {
         );
     }
 
-    private void validateLocationName(
+    /** Comprueba la unicidad del nombre dentro de la sucursal. */
+    private void checkLocationName(
             String name,
             Long branchId,
             long exceptId
@@ -319,9 +335,10 @@ public class LocationService {
         }
     }
 
-    private void validateRequiredLocations(
+    /** Verifica que la sucursal conserve exhibición y almacén activos. */
+    private void requireBranchAreas(
             Long branchId,
-            Map<Long, StorageLocationResponse> candidate
+            Map<Long, LocationResponse> candidate
     ) {
         if (branchId == null) {
             return;

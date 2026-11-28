@@ -2,6 +2,7 @@
 // Single source of truth for the demo catalog and its starting stock.
 // Used by the operations context and by the checkout demo.
 
+/** Identifica la variante del catálogo demo y sus datos comerciales. */
 export type Item = {
   sku: string;
   name: string;
@@ -12,13 +13,16 @@ export type Item = {
   price: number;
 };
 
+/** Agrupa las existencias en almacén y exhibición. */
 export type Balance = {
   exhibition: number;
   warehouse: number;
 };
 
+/** Relaciona cada SKU demo con los saldos de sus áreas. */
 export type InventoryState = Record<string, Balance>;
 
+/** Variantes de muestra compartidas por las pantallas demo. */
 export const demoItems: Item[] = [
   {
     sku: "BEV-COKE-500",
@@ -58,7 +62,8 @@ export const demoItems: Item[] = [
   },
 ];
 
-export const demoInitialBalances: InventoryState = {
+/** Saldos de partida para las operaciones del modo demo. */
+export const initialBalances: InventoryState = {
   "BEV-COKE-500": {
     exhibition: 14,
     warehouse: 10,

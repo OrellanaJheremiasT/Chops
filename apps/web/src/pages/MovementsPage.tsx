@@ -4,10 +4,10 @@ import type { FormEvent } from "react";
 
 import { ApiError } from "../api/client";
 import {
-  createInventoryMovement,
+  createMovement,
   inventoryDemoMode,
-  listInventoryBalances,
-  listInventoryMovements,
+  listBalances,
+  listMovements,
 } from "../api/inventory";
 import type { MovementKind } from "../api/inventory";
 import { listBranches, listLocations } from "../api/locations";
@@ -15,7 +15,7 @@ import { listProducts } from "../api/products";
 import ChopsSelect from "../components/ChopsSelect";
 import { useToast } from "../components/toastContext";
 import { useLanguage } from "../i18n/languageHook";
-import DemoStockMovementsPage from "./DemoStockMovementsPage";
+import DemoMovements from "./DemoMovements";
 
 import "../styles/stock-movements.css";
 
@@ -27,21 +27,24 @@ const kindLabels: Record<MovementKind, string> = {
   TRANSFER: "Transfer",
 };
 
+/** Reúne catálogo, ubicaciones, saldos e historial para la vista de movimientos. */
 async function loadSnapshot(signal: AbortSignal) {
   const [products, branches, locations, balances, movements] = await Promise.all([
     listProducts(signal),
     listBranches(signal),
     listLocations(signal),
-    listInventoryBalances(signal),
-    listInventoryMovements({}, signal),
+    listBalances(signal),
+    listMovements({}, signal),
   ]);
 
   return { products, branches, locations, balances, movements };
 }
 
+/** Representa los datos que consume la página de movimientos. */
 type Snapshot = Awaited<ReturnType<typeof loadSnapshot>>;
 
-function describePostError(error: unknown, spanish: boolean): string {
+/** Obtiene el mensaje que se muestra al rechazar un movimiento. */
+function postError(error: unknown, spanish: boolean): string {
   if (error instanceof ApiError) {
     switch (error.status) {
       case 400:
@@ -75,14 +78,17 @@ function describePostError(error: unknown, spanish: boolean): string {
     : "The result could not be confirmed. Check the history before submitting again.";
 }
 
-export default function StockMovementsPage() {
-  return inventoryDemoMode ? <DemoStockMovementsPage /> : <ApiStockMovementsPage />;
+/** Selecciona la vista de movimientos según la fuente de datos. */
+export default function MovementsPage() {
+  return inventoryDemoMode ? <DemoMovements /> : <ApiMovements />;
 }
 
-function ApiStockMovementsPage() {
+/** Gestiona el formulario y el historial de movimientos del backend. */
+function ApiMovements() {
   const { t, language } = useLanguage();
   const { notify } = useToast();
   const spanish = language === "es";
+  /** Elige el texto correspondiente al idioma activo. */
   const label = (en: string, es: string) => (spanish ? es : en);
 
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
@@ -123,6 +129,7 @@ function ApiStockMovementsPage() {
     return () => controller.abort();
   }, [version]);
 
+  /** Vuelve a consultar los datos de movimientos. */
   function refresh() {
     setLoadError("");
     setSnapshot(null);
@@ -133,6 +140,7 @@ function ApiStockMovementsPage() {
   const branches = new Map(snapshot?.branches.map((branch) => [branch.id, branch]));
   const locations = snapshot?.locations ?? [];
 
+  /** Forma la etiqueta de la ubicación para los selectores. */
   function locationLabel(id: number | null): string {
     if (id === null) return t("External");
 
@@ -171,20 +179,22 @@ function ApiStockMovementsPage() {
     ? null
     : activeLocations.find((item) => String(item.id) === source)?.id ?? null;
 
-  const destinationOptions = locationOptions.filter(
+  const targetOptions = locationOptions.filter(
     (item) => kind !== "TRANSFER" || item.value !== String(sourceId),
   );
 
-  const destinationId = kind === "OUT" || !destinationOptions.some(
+  const destinationId = kind === "OUT" || !targetOptions.some(
     (item) => item.value === destination,
   ) ? null : Number(destination);
 
+  /** Obtiene el saldo de un SKU en la ubicación elegida. */
   function balanceAt(locationId: number) {
     return snapshot?.balances.find(
       (item) => item.sku === selectedSku && item.locationId === locationId,
     )?.quantity ?? 0;
   }
 
+  /** Envía el movimiento al servidor y actualiza la vista. */
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
@@ -208,7 +218,7 @@ function ApiStockMovementsPage() {
     setFormError("");
 
     try {
-      const movement = await createInventoryMovement({
+      const movement = await createMovement({
         kind,
         sku: selectedSku,
         fromLocationId: sourceId,
@@ -226,7 +236,7 @@ function ApiStockMovementsPage() {
     } catch (error) {
       if (signal.aborted) return;
 
-      const message = describePostError(error, spanish);
+      const message = postError(error, spanish);
       setFormError(message);
       notify(message, "error");
       // Refresh balances and history without resending a potentially committed movement.
@@ -359,7 +369,7 @@ function ApiStockMovementsPage() {
                     <label htmlFor="sm-to">{t("Destination Location")}</label>
                     <ChopsSelect id="sm-to" ariaLabel={t("Destination Location")}
                       value={destinationId === null ? "" : String(destinationId)}
-                      options={[choose, ...destinationOptions]} onChange={setDestination} />
+                      options={[choose, ...targetOptions]} onChange={setDestination} />
                     {selectedSku && destinationId !== null && (
                       <small>{t("Current stock")}: {balanceAt(destinationId)}</small>
                     )}

@@ -6,13 +6,16 @@ import { useLanguage } from "../i18n/languageHook";
 
 import "./StackedBars.css";
 
+/** Define si el gráfico agrupa por día o semana. */
 type Granularity = "day" | "week";
 
+/** Define los datos y la escala del gráfico de barras. */
 type StackedBarsProps = {
   operations: Operation[];
   days: number;
 };
 
+/** Agrupa los valores de una franja temporal del gráfico. */
 type Bucket = {
   key: string;
   start: Date;
@@ -31,6 +34,7 @@ const KIND_LABEL: Record<OperationKind, string> = {
   count: "Stock Counts",
 };
 
+/** Obtiene el día local para agrupar los datos. */
 function localDay(date: Date): string {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -38,16 +42,19 @@ function localDay(date: Date): string {
   return `${year}-${month}-${day}`;
 }
 
+/** Obtiene el día local para agrupar los datos. */
 function startOfDay(date: Date): Date {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate());
 }
 
+/** Calcula la fecha inicial de la semana. */
 function startOfWeek(date: Date): Date {
   const monday = startOfDay(date);
   monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
   return monday;
 }
 
+/** Distribuye los datos entre los intervalos del gráfico. */
 function makeBuckets(
   operations: Operation[],
   days: number,
@@ -112,6 +119,7 @@ function makeBuckets(
   return buckets;
 }
 
+/** Presenta las series agrupadas en barras por intervalo. */
 export default function StackedBars({ operations, days }: StackedBarsProps) {
   const { t, language } = useLanguage();
   const [granularity, setGranularity] = useState<Granularity>("day");
@@ -127,14 +135,17 @@ export default function StackedBars({ operations, days }: StackedBarsProps) {
   const totalUnits = buckets.reduce((total, bucket) => total + bucket.total, 0);
   const active = buckets.find((bucket) => bucket.key === activeKey) ?? null;
 
+  /** Formatea la fecha para el eje temporal del gráfico. */
   const dateLabel = (date: Date) =>
     date.toLocaleDateString(locale, { day: "numeric", month: "short" });
 
+  /** Etiqueta el intervalo temporal de la barra. */
   const bucketLabel = (bucket: Bucket) =>
     localDay(bucket.start) === localDay(bucket.end)
       ? dateLabel(bucket.start)
       : `${dateLabel(bucket.start)} – ${dateLabel(bucket.end)}`;
 
+  /** Formatea la cantidad para mostrarla en el gráfico. */
   const countText = (count: number) => count.toLocaleString(locale);
 
   return (

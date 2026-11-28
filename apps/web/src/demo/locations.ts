@@ -1,5 +1,5 @@
 // Branch and location changes share one in-memory catalog so branch defaults and location requirements can be checked together.
-import type { Branch, BranchInput, LocationType, StorageLocation, StorageLocationInput } from "../api/locations";
+import type { Branch, BranchInput, LocationType, StorageLocation, LocationInput } from "../api/locations";
 import { ApiError } from "../api/client";
 
 const demoBranches: Branch[] = [
@@ -33,6 +33,7 @@ let demoLocations: StorageLocation[] = [
 let nextBranchId = 2;
 let nextLocationId = 3;
 
+/** Comprueba la unicidad del nombre de la sucursal. */
 function assertBranchName(name: string, exceptId = 0) {
   if (
     demoBranches.some(
@@ -45,7 +46,8 @@ function assertBranchName(name: string, exceptId = 0) {
   }
 }
 
-function assertLocationValid(
+/** Valida el nombre, el tipo y la sucursal de la ubicación demo. */
+function checkLocation(
   location: StorageLocation,
   exceptId = 0
 ) {
@@ -80,12 +82,14 @@ function assertLocationValid(
   }
 }
 
-function assertRequiredLocations(
+/** Verifica que la sucursal conserve exhibición y almacén activos. */
+function requireBranchAreas(
   branchId: number | null,
   candidate: StorageLocation[]
 ) {
   if (branchId === null) return;
 
+  /** Busca un área activa del tipo indicado en la sucursal. */
   const hasType = (type: LocationType) =>
     candidate.some(
       (location) =>
@@ -103,10 +107,12 @@ function assertRequiredLocations(
 }
 
 
+/** Obtiene las sucursales registradas. */
 export function listBranches(): Branch[] {
   return structuredClone(demoBranches);
 }
 
+/** Registra una sucursal con sus áreas iniciales. */
 export function createBranch(
   input: BranchInput
 ): Branch {
@@ -143,6 +149,7 @@ export function createBranch(
   return structuredClone(branch);
 }
 
+/** Aplica los cambios de nombre, dirección o actividad de la sucursal. */
 export function updateBranch(
   id: number,
   input: BranchInput
@@ -168,6 +175,7 @@ export function updateBranch(
   return structuredClone(updated);
 }
 
+/** Elimina la sucursal y sus ubicaciones asociadas. */
 export function deleteBranch(id: number): void {
   const index = demoBranches.findIndex(
     (branch) => branch.id === id
@@ -184,12 +192,14 @@ export function deleteBranch(id: number): void {
   );
 }
 
+/** Obtiene las ubicaciones registradas. */
 export function listLocations(): StorageLocation[] {
   return structuredClone(demoLocations);
 }
 
+/** Registra un área de almacenamiento o exhibición. */
 export function createLocation(
-  input: StorageLocationInput
+  input: LocationInput
 ): StorageLocation {
   const created: StorageLocation = {
     ...input,
@@ -197,7 +207,7 @@ export function createLocation(
     name: input.name.trim(),
   };
 
-  assertLocationValid(created);
+  checkLocation(created);
 
   demoLocations.push(created);
   nextLocationId++;
@@ -205,9 +215,10 @@ export function createLocation(
   return structuredClone(created);
 }
 
+/** Aplica los cambios de la ubicación indicada. */
 export function updateLocation(
   id: number,
-  input: StorageLocationInput
+  input: LocationInput
 ): StorageLocation {
   const previous = demoLocations.find(
     (item) => item.id === id
@@ -223,20 +234,21 @@ export function updateLocation(
     name: input.name.trim(),
   };
 
-  assertLocationValid(updated, id);
+  checkLocation(updated, id);
 
   const candidate = demoLocations.map((item) =>
     item.id === id ? updated : item
   );
 
-  assertRequiredLocations(previous.branchId, candidate);
-  assertRequiredLocations(updated.branchId, candidate);
+  requireBranchAreas(previous.branchId, candidate);
+  requireBranchAreas(updated.branchId, candidate);
 
   demoLocations = candidate;
 
   return structuredClone(updated);
 }
 
+/** Elimina la ubicación identificada. */
 export function deleteLocation(
   id: number
 ): void {
@@ -252,7 +264,7 @@ export function deleteLocation(
     (location) => location.id !== id
   );
 
-  assertRequiredLocations(previous.branchId, candidate);
+  requireBranchAreas(previous.branchId, candidate);
 
   demoLocations = candidate;
 }

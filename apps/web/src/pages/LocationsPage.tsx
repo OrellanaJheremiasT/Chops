@@ -38,11 +38,13 @@ import type {
   BranchInput,
   LocationType,
   StorageLocation,
-  StorageLocationInput,
+  LocationInput,
 } from "../api/locations";
 
+/** Identifica la vista seleccionada de la página. */
 type Tab = "branches" | "locations";
 
+/** Convierte el fallo de la operación en un mensaje visible. */
 function describeError(error: unknown, spanish: boolean): string {
   if (error instanceof ApiError) {
     if (error.status === 409) {
@@ -70,7 +72,8 @@ function describeError(error: unknown, spanish: boolean): string {
 }
 
 // Check the projected set of locations so form validation can catch changes that would remove a required area.
-function retainsRequiredLocations(
+/** Comprueba la presencia de almacén y exhibición en la sucursal. */
+function keepsBranchAreas(
   branchId: number,
   candidate: StorageLocation[],
 ): boolean {
@@ -84,6 +87,7 @@ function retainsRequiredLocations(
   );
 }
 
+/** Coordina la consulta y edición de sucursales y ubicaciones. */
 export default function LocationsPage() {
   const { t, language } = useLanguage();
   const spanish = language === "es";
@@ -135,6 +139,7 @@ export default function LocationsPage() {
     return () => controller.abort();
   }, [language]);
 
+  /** Actualiza las listas de sucursales y ubicaciones. */
   async function refreshData() {
     const [loadedBranches, loadedLocations] = await Promise.all([
       listBranches(),
@@ -146,6 +151,7 @@ export default function LocationsPage() {
     setLoadError("");
   }
 
+  /** Vuelve a solicitar los datos de la página. */
   async function reload() {
     if (loading || working) return;
 
@@ -184,6 +190,7 @@ export default function LocationsPage() {
     });
   }, [locations, branches, search, t]);
 
+  /** Prepara el formulario para editar o crear el registro. */
   function openBranch(branch?: Branch) {
     setEditingBranch(
       branch
@@ -200,6 +207,7 @@ export default function LocationsPage() {
     setNotice("");
   }
 
+  /** Prepara el formulario para editar o crear el registro. */
   function openLocation(location?: StorageLocation) {
     setEditingLocation(
       location
@@ -218,6 +226,7 @@ export default function LocationsPage() {
     setNotice("");
   }
 
+  /** Valida y guarda los cambios del formulario activo. */
   async function saveBranch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!editingBranch || working) return;
@@ -270,11 +279,12 @@ export default function LocationsPage() {
     }
   }
 
+  /** Valida y guarda los cambios del formulario activo. */
   async function saveLocation(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!editingLocation || working) return;
 
-    const payload: StorageLocationInput = {
+    const payload: LocationInput = {
       name: editingLocation.name.trim(),
       description: editingLocation.description.trim(),
       type: editingLocation.type,
@@ -327,7 +337,7 @@ export default function LocationsPage() {
         (id): id is number => id !== null && id !== undefined,
       );
 
-      if (branchIds.some((id) => !retainsRequiredLocations(id, candidate))) {
+      if (branchIds.some((id) => !keepsBranchAreas(id, candidate))) {
         setError(
           t("Each branch must retain an active exhibition and warehouse."),
         );
@@ -361,7 +371,8 @@ export default function LocationsPage() {
     }
   }
 
-  async function requestDeleteBranch(branch: Branch) {
+  /** Solicita confirmación antes de eliminar el registro elegido. */
+  async function confirmBranchDelete(branch: Branch) {
     if (working) return;
 
     const locationCount = locations.filter(
@@ -401,13 +412,14 @@ export default function LocationsPage() {
     }
   }
 
-  async function requestDeleteLocation(location: StorageLocation) {
+  /** Solicita confirmación antes de eliminar el registro elegido. */
+  async function confirmLocationDelete(location: StorageLocation) {
     if (working) return;
 
     const candidate = locations.filter((item) => item.id !== location.id);
     if (
       location.branchId !== null &&
-      !retainsRequiredLocations(location.branchId, candidate)
+      !keepsBranchAreas(location.branchId, candidate)
     ) {
       await dialog.alert({
         title: spanish ? "Acción no permitida" : "Action not allowed",
@@ -647,7 +659,7 @@ export default function LocationsPage() {
                               type="button"
                               className="btn btn-danger"
                               disabled={working}
-                              onClick={() => requestDeleteBranch(branch)}
+                              onClick={() => confirmBranchDelete(branch)}
                             >
                               <Trash2 size={15} />
                               {t("Delete")}
@@ -758,7 +770,7 @@ export default function LocationsPage() {
                               type="button"
                               className="btn btn-danger"
                               disabled={working}
-                              onClick={() => requestDeleteLocation(location)}
+                              onClick={() => confirmLocationDelete(location)}
                             >
                               <Trash2 size={15} />
                               {t("Delete")}

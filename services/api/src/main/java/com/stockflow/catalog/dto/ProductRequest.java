@@ -34,6 +34,7 @@ public record ProductRequest(
 
 ) {
 
+    /** Define los datos de una variante enviada por el cliente. */
     public record VariantRequest(
 
         @NotBlank

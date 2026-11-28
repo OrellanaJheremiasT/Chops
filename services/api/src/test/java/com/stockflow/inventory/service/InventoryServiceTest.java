@@ -3,8 +3,8 @@ package com.stockflow.inventory.service;
 
 import com.stockflow.catalog.dto.ProductRequest;
 import com.stockflow.catalog.service.ProductService;
-import com.stockflow.inventory.dto.InventoryMovementRequest;
-import com.stockflow.inventory.dto.InventoryMovementResponse;
+import com.stockflow.inventory.dto.MovementRequest;
+import com.stockflow.inventory.dto.MovementResponse;
 import com.stockflow.locations.dto.BranchRequest;
 import com.stockflow.locations.service.LocationService;
 
@@ -32,6 +32,7 @@ class InventoryServiceTest {
 
         private static final String SKU = "TEST-COKE-500";
 
+        /** Prepara datos y servicios independientes para cada prueba. */
         @BeforeEach
         void setUp() {
                 products = new ProductService();
@@ -51,7 +52,7 @@ class InventoryServiceTest {
                                                 true))
                                 .id();
 
-                exhibitionId = locations.findAllLocations()
+                exhibitionId = locations.findLocations()
                                 .stream()
                                 .filter(location -> location.branchId() == branchId
                                                 && location.type().equals("exhibition"))
@@ -59,7 +60,7 @@ class InventoryServiceTest {
                                 .orElseThrow()
                                 .id();
 
-                warehouseId = locations.findAllLocations()
+                warehouseId = locations.findLocations()
                                 .stream()
                                 .filter(location -> location.branchId() == branchId
                                                 && location.type().equals("warehouse"))
@@ -70,12 +71,13 @@ class InventoryServiceTest {
                 inventory = new InventoryService(products, locations);
         }
 
-        private InventoryMovementRequest request(
-                        InventoryMovementRequest.Kind kind,
+        /** Prepara los datos de entrada del escenario. */
+        private MovementRequest request(
+                        MovementRequest.Kind kind,
                         Long from,
                         Long to,
                         long quantity) {
-                return new InventoryMovementRequest(
+                return new MovementRequest(
                                 kind,
                                 SKU,
                                 from,
@@ -84,6 +86,7 @@ class InventoryServiceTest {
                                 "Test movement");
         }
 
+        /** Lee las unidades de prueba en la ubicación indicada. */
         private long balance(long locationId) {
                 return inventory.findBalances(
                                 null,
@@ -91,16 +94,18 @@ class InventoryServiceTest {
                                 SKU).get(0).quantity();
         }
 
+        /** Verifica el saldo inicial de una variante nueva. */
         @Test
         void newSkuStartsWithZeroStock() {
                 assertEquals(0, balance(exhibitionId));
                 assertEquals(0, balance(warehouseId));
         }
 
+        /** Comprueba que la entrada aumente el saldo de destino. */
         @Test
         void entryIncreasesStock() {
                 inventory.register(request(
-                                InventoryMovementRequest.Kind.IN,
+                                MovementRequest.Kind.IN,
                                 null,
                                 warehouseId,
                                 20));
@@ -108,16 +113,17 @@ class InventoryServiceTest {
                 assertEquals(20, balance(warehouseId));
         }
 
+        /** Comprueba que la salida reduzca el saldo de origen. */
         @Test
         void exitDecreasesStock() {
                 inventory.register(request(
-                                InventoryMovementRequest.Kind.IN,
+                                MovementRequest.Kind.IN,
                                 null,
                                 warehouseId,
                                 20));
 
                 inventory.register(request(
-                                InventoryMovementRequest.Kind.OUT,
+                                MovementRequest.Kind.OUT,
                                 warehouseId,
                                 null,
                                 6));
@@ -125,16 +131,17 @@ class InventoryServiceTest {
                 assertEquals(14, balance(warehouseId));
         }
 
+        /** Verifica ambos saldos después del traslado. */
         @Test
         void transferMovesStockBetweenLocations() {
                 inventory.register(request(
-                                InventoryMovementRequest.Kind.IN,
+                                MovementRequest.Kind.IN,
                                 null,
                                 warehouseId,
                                 20));
 
-                InventoryMovementResponse movement = inventory.register(request(
-                                InventoryMovementRequest.Kind.TRANSFER,
+                MovementResponse movement = inventory.register(request(
+                                MovementRequest.Kind.TRANSFER,
                                 warehouseId,
                                 exhibitionId,
                                 8));
@@ -142,16 +149,17 @@ class InventoryServiceTest {
                 assertEquals(12, balance(warehouseId));
                 assertEquals(8, balance(exhibitionId));
                 assertEquals(
-                                InventoryMovementRequest.Kind.TRANSFER,
+                                MovementRequest.Kind.TRANSFER,
                                 movement.kind());
         }
 
+        /** Comprueba el rechazo de una salida superior al saldo. */
         @Test
-        void cannotRemoveMoreStockThanAvailable() {
+        void rejectsExcessExit() {
                 ResponseStatusException error = assertThrows(
                                 ResponseStatusException.class,
                                 () -> inventory.register(request(
-                                                InventoryMovementRequest.Kind.OUT,
+                                                MovementRequest.Kind.OUT,
                                                 warehouseId,
                                                 null,
                                                 10)));
@@ -164,13 +172,14 @@ class InventoryServiceTest {
                 assertTrue(inventory.findMovements(null, null).isEmpty());
         }
 
+        /** Verifica el rechazo de un código ajeno al catálogo. */
         @Test
         void rejectsUnknownSku() {
                 ResponseStatusException error = assertThrows(
                                 ResponseStatusException.class,
                                 () -> inventory.register(
-                                                new InventoryMovementRequest(
-                                                                InventoryMovementRequest.Kind.IN,
+                                                new MovementRequest(
+                                                                MovementRequest.Kind.IN,
                                                                 "UNKNOWN-SKU",
                                                                 null,
                                                                 warehouseId,
@@ -182,12 +191,13 @@ class InventoryServiceTest {
                                 error.getStatusCode());
         }
 
+        /** Comprueba que la transferencia exija dos ubicaciones distintas. */
         @Test
         void rejectsTransferToSameLocation() {
                 ResponseStatusException error = assertThrows(
                                 ResponseStatusException.class,
                                 () -> inventory.register(request(
-                                                InventoryMovementRequest.Kind.TRANSFER,
+                                                MovementRequest.Kind.TRANSFER,
                                                 warehouseId,
                                                 warehouseId,
                                                 5)));
@@ -197,10 +207,11 @@ class InventoryServiceTest {
                                 error.getStatusCode());
         }
 
+        /** Comprueba que las referencias históricas impidan el borrado. */
         @Test
-        void protectsProductsWithInventoryHistory() {
+        void historyProtectsProducts() {
                 inventory.register(request(
-                                InventoryMovementRequest.Kind.IN,
+                                MovementRequest.Kind.IN,
                                 null,
                                 warehouseId,
                                 5));
@@ -214,10 +225,11 @@ class InventoryServiceTest {
                                 error.getStatusCode());
         }
 
+        /** Comprueba que las referencias históricas impidan el borrado. */
         @Test
-        void protectsLocationsWithInventoryHistory() {
+        void historyProtectsLocations() {
                 inventory.register(request(
-                                InventoryMovementRequest.Kind.IN,
+                                MovementRequest.Kind.IN,
                                 null,
                                 warehouseId,
                                 5));
@@ -232,10 +244,11 @@ class InventoryServiceTest {
                                 error.getStatusCode());
         }
 
+        /** Verifica que llegar a saldo cero conserve la protección del historial. */
         @Test
-        void zeroBalanceStillProtectsSkuAndBranchHistory() {
-                inventory.register(request(InventoryMovementRequest.Kind.IN, null, warehouseId, 1));
-                inventory.register(request(InventoryMovementRequest.Kind.OUT, warehouseId, null, 1));
+        void zeroStockProtectsHistory() {
+                inventory.register(request(MovementRequest.Kind.IN, null, warehouseId, 1));
+                inventory.register(request(MovementRequest.Kind.OUT, warehouseId, null, 1));
                 long branch = locations.findLocation(warehouseId).branchId();
                 long product = products.findAll().getFirst().id();
                 var changedSku = new ProductRequest("New name", "Drinks", BigDecimal.ONE,
@@ -252,14 +265,15 @@ class InventoryServiceTest {
                 assertEquals(history, inventory.findMovements(SKU, null));
         }
 
+        /** Comprueba que una entrada concurrente con el borrado conserve la integridad del catálogo. */
         @Test
-        void concurrentDeletionAndReceiptKeepProductAndHistoryConsistent() throws Exception {
+        void receiptAndDeletionAreAtomic() throws Exception {
                 var start = new CyclicBarrier(2);
                 try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
                         var receipt = workers.submit(() -> {
                                 start.await();
                                 try {
-                                        inventory.register(request(InventoryMovementRequest.Kind.IN, null, warehouseId, 1));
+                                        inventory.register(request(MovementRequest.Kind.IN, null, warehouseId, 1));
                                         return true;
                                 } catch (ResponseStatusException error) {
                                         assertEquals(HttpStatus.NOT_FOUND, error.getStatusCode());
@@ -283,14 +297,15 @@ class InventoryServiceTest {
                 }
         }
 
+        /** Verifica que el desbordamiento en destino conserve saldos e historial. */
         @Test
-        void overflowingTransferPreservesBalancesAndHistory() {
-                inventory.register(request(InventoryMovementRequest.Kind.IN, null, warehouseId, Long.MAX_VALUE));
-                inventory.register(request(InventoryMovementRequest.Kind.IN, null, exhibitionId, 1));
+        void transferOverflowIsAtomic() {
+                inventory.register(request(MovementRequest.Kind.IN, null, warehouseId, Long.MAX_VALUE));
+                inventory.register(request(MovementRequest.Kind.IN, null, exhibitionId, 1));
                 var before = inventory.findMovements(null, null);
 
                 var error = assertThrows(ResponseStatusException.class, () ->
-                        inventory.register(request(InventoryMovementRequest.Kind.TRANSFER, exhibitionId, warehouseId, 1)));
+                        inventory.register(request(MovementRequest.Kind.TRANSFER, exhibitionId, warehouseId, 1)));
 
                 assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
                 assertEquals(1, balance(exhibitionId));

@@ -8,6 +8,7 @@ export function readStorage(key: string): string | null {
   }
 }
 
+/** Intenta guardar el valor en el almacenamiento del navegador. */
 export function writeStorage(key: string, value: string): void {
   try {
     localStorage.setItem(key, value);

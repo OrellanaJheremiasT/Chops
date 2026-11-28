@@ -38,7 +38,7 @@ const actions = [
 /** Inspired by Bencho CreateMenu, but reduced to Chops navigation actions.
  *  No demo document/folder actions, no fixed 244px stage, no motion dependency.
  */
-export default function QuickActionsMenu() {
+export default function QuickMenu() {
   const { t } = useLanguage();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
@@ -48,9 +48,11 @@ export default function QuickActionsMenu() {
 
   useEffect(() => {
     if (!open) return;
+    /** Cierra el menú cuando la interacción ocurre fuera del control. */
     function onOutside(event: PointerEvent) {
       if (!ref.current?.contains(event.target as Node)) setOpen(false);
     }
+    /** Gestiona el cierre del control mediante el teclado. */
     function onKey(event: KeyboardEvent) {
       if (event.key === "Escape") {
         setOpen(false);
@@ -65,6 +67,7 @@ export default function QuickActionsMenu() {
     };
   }, [open]);
 
+  /** Navega a la ruta elegida desde el menú de acciones. */
   function go(route: string) {
     setOpen(false);
     navigate(route);

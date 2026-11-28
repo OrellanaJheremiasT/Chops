@@ -15,7 +15,7 @@ import { listProducts } from "../api/products";
 import { listBranches, listLocations } from "../api/locations";
 import {
   inventoryDemoMode,
-  listInventoryBalances,
+  listBalances,
 } from "../api/inventory";
 import ChopsSelect from "../components/ChopsSelect";
 
@@ -23,9 +23,12 @@ import { buildStockRows, type InventorySnapshot, type StockRow } from "../featur
 
 import "../styles/inventory-enhancements.css";
 
+/** Identifica la vista seleccionada de la página. */
 type Tab = "total" | "exhibition" | "warehouse";
+/** Filtra las variantes según sus existencias. */
 type StockStatus = "all" | "low" | "out";
 
+/** Distingue la carga, el error y los datos disponibles. */
 type LoadState =
   | {
       status: "loading";
@@ -43,11 +46,13 @@ type LoadState =
       error: string;
     };
 
+/** Presenta los saldos y permite filtrarlos por variante y ubicación. */
 export default function InventoryPage() {
   const { t, language } = useLanguage();
 
   const spanish = language === "es";
 
+  /** Elige el texto correspondiente al idioma activo. */
   const translate = (en: string, es: string) =>
     spanish ? es : en;
 
@@ -87,7 +92,7 @@ export default function InventoryPage() {
       listProducts(signal),
       listBranches(signal),
       listLocations(signal),
-      listInventoryBalances(signal),
+      listBalances(signal),
     ])
       .then(
         ([products, branches, locations, balances]) => {
@@ -164,6 +169,7 @@ export default function InventoryPage() {
   ]);
 
   // Quantity depends on the selected tab.
+  /** Selecciona las unidades correspondientes a la vista de inventario. */
   function quantity(row: StockRow) {
     if (tab === "total") {
       return row.exhibition + row.warehouse;
@@ -250,6 +256,7 @@ export default function InventoryPage() {
   ];
 
   // Reload API data.
+  /** Vuelve a solicitar los datos de la página. */
   function reload() {
     setLoadState({
       status: "loading",

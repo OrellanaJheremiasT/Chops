@@ -3,8 +3,8 @@ package com.stockflow.locations.service;
 
 import com.stockflow.locations.dto.BranchRequest;
 import com.stockflow.locations.dto.BranchResponse;
-import com.stockflow.locations.dto.StorageLocationRequest;
-import com.stockflow.locations.dto.StorageLocationResponse;
+import com.stockflow.locations.dto.LocationRequest;
+import com.stockflow.locations.dto.LocationResponse;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -20,11 +20,13 @@ class LocationServiceTest {
 
     private LocationService service;
 
+    /** Prepara datos y servicios independientes para cada prueba. */
     @BeforeEach
     void setUp() {
         service = new LocationService();
     }
 
+    /** Registra una sucursal con sus áreas iniciales. */
     private BranchResponse createBranch(String name) {
         return service.createBranch(
                 new BranchRequest(
@@ -35,12 +37,13 @@ class LocationServiceTest {
         );
     }
 
+    /** Comprueba el alta de la sucursal con sus áreas iniciales. */
     @Test
-    void shouldCreateBranchWithDefaultLocations() {
+    void createsDefaultLocations() {
         BranchResponse branch = createBranch("Main Store");
 
-        List<StorageLocationResponse> locations =
-                service.findAllLocations();
+        List<LocationResponse> locations =
+                service.findLocations();
 
         assertEquals(1L, branch.id());
         assertEquals(2, locations.size());
@@ -58,8 +61,9 @@ class LocationServiceTest {
         ));
     }
 
+    /** Verifica el rechazo de una sucursal con nombre duplicado. */
     @Test
-    void shouldRejectDuplicateBranchName() {
+    void rejectsDuplicateBranch() {
         createBranch("Main Store");
 
         ResponseStatusException error = assertThrows(
@@ -73,11 +77,12 @@ class LocationServiceTest {
         );
     }
 
+    /** Comprueba que se protejan las áreas obligatorias al borrar. */
     @Test
-    void shouldNotDeleteRequiredLocation() {
+    void keepsRequiredLocation() {
         createBranch("Main Store");
 
-        long exhibitionId = service.findAllLocations()
+        long exhibitionId = service.findLocations()
                 .stream()
                 .filter(location ->
                         location.type().equals("exhibition")
@@ -96,15 +101,16 @@ class LocationServiceTest {
                 error.getStatusCode()
         );
 
-        assertEquals(2, service.findAllLocations().size());
+        assertEquals(2, service.findLocations().size());
     }
 
+    /** Verifica el ciclo de alta y baja de una ubicación adicional. */
     @Test
-    void shouldCreateAndDeleteAdditionalLocation() {
+    void addsAndRemovesLocation() {
         BranchResponse branch = createBranch("Main Store");
 
-        StorageLocationResponse extra = service.createLocation(
-                new StorageLocationRequest(
+        LocationResponse extra = service.createLocation(
+                new LocationRequest(
                         "Back Storage",
                         "Additional reserve storage",
                         "warehouse",
@@ -113,21 +119,22 @@ class LocationServiceTest {
                 )
         );
 
-        assertEquals(3, service.findAllLocations().size());
+        assertEquals(3, service.findLocations().size());
 
         service.deleteLocation(extra.id());
 
-        assertEquals(2, service.findAllLocations().size());
+        assertEquals(2, service.findLocations().size());
     }
 
+    /** Comprueba la unicidad del nombre de ubicación dentro de la sucursal. */
     @Test
-    void shouldRejectDuplicateLocationNameInBranch() {
+    void rejectsDuplicateLocation() {
         BranchResponse branch = createBranch("Main Store");
 
         ResponseStatusException error = assertThrows(
                 ResponseStatusException.class,
                 () -> service.createLocation(
-                        new StorageLocationRequest(
+                        new LocationRequest(
                                 "warehouse",
                                 "Duplicate",
                                 "warehouse",
@@ -143,12 +150,13 @@ class LocationServiceTest {
         );
     }
 
+    /** Comprueba que la sucursal conserve un almacén activo. */
     @Test
-    void shouldNotDeactivateRequiredWarehouse() {
+    void keepsWarehouseActive() {
         createBranch("Main Store");
 
-        StorageLocationResponse warehouse =
-                service.findAllLocations()
+        LocationResponse warehouse =
+                service.findLocations()
                         .stream()
                         .filter(location ->
                                 location.type().equals("warehouse")
@@ -160,7 +168,7 @@ class LocationServiceTest {
                 ResponseStatusException.class,
                 () -> service.updateLocation(
                         warehouse.id(),
-                        new StorageLocationRequest(
+                        new LocationRequest(
                                 warehouse.name(),
                                 warehouse.description(),
                                 warehouse.type(),
@@ -176,12 +184,13 @@ class LocationServiceTest {
         );
     }
 
+    /** Comprueba que el área de exhibición pertenezca a una sucursal. */
     @Test
-    void shouldRequireBranchForExhibition() {
+    void exhibitionNeedsBranch() {
         ResponseStatusException error = assertThrows(
                 ResponseStatusException.class,
                 () -> service.createLocation(
-                        new StorageLocationRequest(
+                        new LocationRequest(
                                 "Exhibition",
                                 "",
                                 "exhibition",

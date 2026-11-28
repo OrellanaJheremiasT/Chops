@@ -5,9 +5,11 @@ import { CheckCircle2, XCircle, LoaderCircle } from "lucide-react";
 import { demoMode, getApiHealth } from "../api/client";
 import { useLanguage } from "../i18n/languageHook";
 
+/** Representa el estado de la conexión que muestra el indicador. */
 type ConnectionStatus = "checking" | "online" | "offline";
 
-export default function ApiConnectionStatus() {
+/** Muestra el estado de la última comprobación de conexión. */
+export default function ApiStatus() {
   const { language } = useLanguage();
   const [status, setStatus] = useState<ConnectionStatus>("checking");
 

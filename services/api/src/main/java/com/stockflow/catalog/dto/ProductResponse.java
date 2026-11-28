@@ -13,6 +13,7 @@ public record ProductResponse(
     List<VariantResponse> variants
 ) {
 
+    /** Identifica la variante del catálogo mediante su SKU normalizado. */
     public record VariantResponse(
         String sku,
         String name

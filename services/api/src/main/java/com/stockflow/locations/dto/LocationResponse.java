@@ -2,7 +2,7 @@
 package com.stockflow.locations.dto;
 
 /** A null branch identifier represents a location outside a specific branch. */
-public record StorageLocationResponse(
+public record LocationResponse(
     long id,
     String name,
     String description,

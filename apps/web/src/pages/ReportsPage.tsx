@@ -21,9 +21,11 @@ import { downloadCSV, downloadJSON, type CsvValue } from "../features/reports/ex
 
 import "../styles/reports.css";
 
+/** Identifica el intervalo temporal seleccionado para el reporte. */
 type Period = "week" | "month" | "custom" | "all";
 
 
+/** Conserva los datos capturados al cerrar el período. */
 type Closing = {
   id: string;
   name: string;
@@ -37,6 +39,7 @@ type Closing = {
 const CLOSINGS_KEY = "chops-report-closings-v1";
 
 // Build a local calendar key so report boundaries match the dates selected in the browser.
+/** Convierte la fecha local en una clave de calendario. */
 function dateKey(date: Date) {
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, "0");
@@ -44,17 +47,20 @@ function dateKey(date: Date) {
   return `${y}-${m}-${d}`;
 }
 
-function beginningOfWeek() {
+/** Calcula la fecha inicial de la semana. */
+function weekStart() {
   const date = new Date();
   date.setDate(date.getDate() - ((date.getDay() + 6) % 7));
   return dateKey(date);
 }
 
-function beginningOfMonth() {
+/** Obtiene el primer día del mes seleccionado. */
+function monthStart() {
   const now = new Date();
   return dateKey(new Date(now.getFullYear(), now.getMonth(), 1));
 }
 
+/** Recupera los cierres guardados en el navegador. */
 function readClosings(): Closing[] {
   try {
     const raw = localStorage.getItem(CLOSINGS_KEY);
@@ -66,12 +72,13 @@ function readClosings(): Closing[] {
   }
 }
 
+/** Resume y exporta la actividad del período seleccionado. */
 export default function ReportsPage() {
   const { t, language } = useLanguage();
   const { items, balances, operations } = useOperations();
 
   const [period, setPeriod] = useState<Period>("month");
-  const [start, setStart] = useState(beginningOfMonth);
+  const [start, setStart] = useState(monthStart);
   const [end, setEnd] = useState(() => dateKey(new Date()));
   const [closingName, setClosingName] = useState("");
 
@@ -84,7 +91,7 @@ export default function ReportsPage() {
 
   const validPeriod = period === "all" || (!!start && !!end && start <= end);
 
-  const selectedOperations = useMemo(() => {
+  const periodOps = useMemo(() => {
     if (!validPeriod) return [];
 
     if (period === "all") return operations;
@@ -96,8 +103,9 @@ export default function ReportsPage() {
   }, [operations, period, start, end, validPeriod]);
 
   const stats = useMemo(() => {
+    /** Filtra las operaciones del período por su tipo. */
     const byType = (kind: Operation["kind"]) =>
-      selectedOperations.filter((op) => op.kind === kind);
+      periodOps.filter((op) => op.kind === kind);
 
     const received = byType("in").reduce((sum, op) => sum + op.quantity, 0);
 
@@ -125,7 +133,7 @@ export default function ReportsPage() {
       lossCost,
       shortages,
     };
-  }, [selectedOperations, items]);
+  }, [periodOps, items]);
 
   const currentStock = Object.values(balances).reduce(
     (sum, balance) => sum + balance.exhibition + balance.warehouse,
@@ -167,6 +175,7 @@ export default function ReportsPage() {
     "Physical Count",
   ];
 
+  /** Convierte el historial seleccionado en filas de exportación. */
   function operationRows(list: Operation[]): CsvValue[][] {
     return list.map((op) => {
       const product = items.find((item) => item.sku === op.sku);
@@ -190,18 +199,19 @@ export default function ReportsPage() {
 
   const periodFilename = period === "all" ? "all-time" : `${start}_${end}`;
 
+  /** Actualiza el intervalo que delimita el reporte. */
   function changePeriod(value: Period) {
     setPeriod(value);
     setMessage("");
     setError("");
 
     if (value === "week") {
-      setStart(beginningOfWeek());
+      setStart(weekStart());
       setEnd(dateKey(new Date()));
     }
 
     if (value === "month") {
-      setStart(beginningOfMonth());
+      setStart(monthStart());
       setEnd(dateKey(new Date()));
     }
 
@@ -211,12 +221,13 @@ export default function ReportsPage() {
     }
   }
 
+  /** Descarga los indicadores del período. */
   function exportSummary() {
     downloadCSV(
       `chops-summary-${periodFilename}.csv`,
       ["Metric", "Value", "Unit"],
       [
-        ["Operations", selectedOperations.length, "records"],
+        ["Operations", periodOps.length, "records"],
         ["Stock received", stats.received, "units"],
         ["Stock dispatched", stats.dispatched, "units"],
         ["Transfers", stats.transfers, "operations"],
@@ -228,10 +239,12 @@ export default function ReportsPage() {
     );
   }
 
+  /** Descarga el detalle de operaciones seleccionado. */
   function exportOperations(filename: string, list: Operation[]) {
     downloadCSV(filename, operationHeaders, operationRows(list));
   }
 
+  /** Guarda una copia del resumen del período. */
   function createClosing() {
     setMessage("");
     setError("");
@@ -254,7 +267,7 @@ export default function ReportsPage() {
       start,
       end,
       createdAt: new Date().toISOString(),
-      operations: structuredClone(selectedOperations),
+      operations: structuredClone(periodOps),
       stockSnapshot: structuredClone(balances),
     };
 
@@ -274,7 +287,7 @@ export default function ReportsPage() {
   const cards = [
     {
       label: "Period operations",
-      value: selectedOperations.length,
+      value: periodOps.length,
       icon: Database,
     },
     {
@@ -417,7 +430,7 @@ export default function ReportsPage() {
             onClick={() =>
               exportOperations(
                 `chops-operations-${periodFilename}.csv`,
-                selectedOperations,
+                periodOps,
               )
             }
           >
@@ -465,7 +478,7 @@ export default function ReportsPage() {
             onClick={() =>
               exportOperations(
                 `chops-losses-${periodFilename}.csv`,
-                selectedOperations.filter((op) => op.kind === "loss"),
+                periodOps.filter((op) => op.kind === "loss"),
               )
             }
           >
@@ -478,7 +491,7 @@ export default function ReportsPage() {
             onClick={() =>
               exportOperations(
                 `chops-counts-${periodFilename}.csv`,
-                selectedOperations.filter((op) => op.kind === "count"),
+                periodOps.filter((op) => op.kind === "count"),
               )
             }
           >
@@ -593,7 +606,7 @@ export default function ReportsPage() {
       <section className="reports-panel">
         <h3>{t("Movement History")}</h3>
 
-        {selectedOperations.length === 0 ? (
+        {periodOps.length === 0 ? (
           <p className="reports-footnote">{t("No entries in this period.")}</p>
         ) : (
           <div className="reports-table-scroll">
@@ -609,7 +622,7 @@ export default function ReportsPage() {
               </thead>
 
               <tbody>
-                {selectedOperations.map((op) => {
+                {periodOps.map((op) => {
                   const product = items.find((item) => item.sku === op.sku);
 
                   return (

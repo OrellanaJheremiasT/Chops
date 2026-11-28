@@ -3,6 +3,7 @@ import type { Branch, StorageLocation } from "../../api/locations";
 import type { InventoryBalance } from "../../api/inventory";
 import type { Product } from "../../api/products";
 
+/** Reúne los datos necesarios para calcular las filas de inventario. */
 export type InventorySnapshot = {
   products: Product[];
   branches: Branch[];
@@ -10,6 +11,7 @@ export type InventorySnapshot = {
   balances: InventoryBalance[];
 };
 
+/** Agrupa los saldos mostrados para una variante. */
 export type StockRow = {
   sku: string;
   name: string;
@@ -20,6 +22,7 @@ export type StockRow = {
   warehouse: number;
 };
 
+/** Combina el catálogo y los saldos según los filtros de ubicación. */
 export function buildStockRows(
   snapshot: InventorySnapshot | null,
   visibleLocations: StorageLocation[],

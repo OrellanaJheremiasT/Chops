@@ -18,6 +18,7 @@ class HealthControllerTest {
     @Autowired
     private MockMvc mockMvc;
 
+    /** Comprueba la respuesta del endpoint de salud. */
     @Test
     void healthReturnsExpectedStatus() throws Exception {
         mockMvc.perform(get("/api/v1/health"))

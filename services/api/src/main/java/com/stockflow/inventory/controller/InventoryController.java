@@ -1,9 +1,9 @@
 
 package com.stockflow.inventory.controller;
 
-import com.stockflow.inventory.dto.InventoryBalanceResponse;
-import com.stockflow.inventory.dto.InventoryMovementRequest;
-import com.stockflow.inventory.dto.InventoryMovementResponse;
+import com.stockflow.inventory.dto.BalanceResponse;
+import com.stockflow.inventory.dto.MovementRequest;
+import com.stockflow.inventory.dto.MovementResponse;
 import com.stockflow.inventory.service.InventoryService;
 
 import jakarta.validation.Valid;
@@ -20,12 +20,14 @@ public class InventoryController {
 
     private final InventoryService service;
 
+    /** Recibe el servicio que coordina saldos y movimientos. */
     public InventoryController(InventoryService service) {
         this.service = service;
     }
 
+    /** Consulta unidades por SKU y ubicación. */
     @GetMapping("/balances")
-    public List<InventoryBalanceResponse> balances(
+    public List<BalanceResponse> balances(
             @RequestParam(required = false) Long branchId,
             @RequestParam(required = false) Long locationId,
             @RequestParam(required = false) String sku
@@ -33,18 +35,20 @@ public class InventoryController {
         return service.findBalances(branchId, locationId, sku);
     }
 
+    /** Consulta el historial de movimientos con los filtros indicados. */
     @GetMapping("/movements")
-    public List<InventoryMovementResponse> movements(
+    public List<MovementResponse> movements(
             @RequestParam(required = false) String sku,
             @RequestParam(required = false) Long locationId
     ) {
         return service.findMovements(sku, locationId);
     }
 
+    /** Registra una entrada, salida o transferencia. */
     @PostMapping("/movements")
     @ResponseStatus(HttpStatus.CREATED)
-    public InventoryMovementResponse createMovement(
-            @Valid @RequestBody InventoryMovementRequest request
+    public MovementResponse createMovement(
+            @Valid @RequestBody MovementRequest request
     ) {
         return service.register(request);
     }

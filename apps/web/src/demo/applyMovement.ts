@@ -2,6 +2,7 @@
 import type { InventoryState } from "./catalog";
 import type { Area } from "./OperationsContext";
 
+/** Describe un movimiento entre áreas del inventario simulado. */
 export type DemoMovement = {
   kind: "in" | "out" | "transfer";
   sku: string;
@@ -11,9 +12,11 @@ export type DemoMovement = {
   reason?: string;
 };
 
+/** Comprueba que el área sea almacén o exhibición. */
 export const isStockArea = (area: unknown): area is Area =>
   area === "exhibition" || area === "warehouse";
 
+/** Calcula los nuevos saldos del movimiento demo y valida el stock de origen. */
 export function applyMovement(balances: InventoryState, action: DemoMovement) {
   const { kind, sku, quantity } = action;
 
