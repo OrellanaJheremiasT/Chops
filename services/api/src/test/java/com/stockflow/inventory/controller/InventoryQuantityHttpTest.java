@@ -23,15 +23,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 class InventoryQuantityHttpTest {
+    /** Verifica que una cantidad fraccionaria conserve ambos saldos y el historial. */
     @Test
-    void fractionalTransferCannotDebitCreditOrEnterHistory(
+    void fractionalTransferIsAtomic(
             @Autowired MockMvc http, @Autowired ProductService products,
             @Autowired LocationService locations, @Autowired InventoryService inventory) throws Exception {
         String sku = "HTTP-EXACT-QUANTITY";
         products.create(new ProductRequest("Juice", "Drinks", BigDecimal.ONE,
                 List.of(new ProductRequest.VariantRequest(sku, "Small"))));
         long branch = locations.createBranch(new BranchRequest("Exact quantity store", "Test", true)).id();
-        var areas = locations.findAllLocations().stream().filter(area -> area.branchId() != null && area.branchId() == branch).toList();
+        var areas = locations.findLocations().stream().filter(area -> area.branchId() != null && area.branchId() == branch).toList();
         long source = areas.get(0).id();
         long destination = areas.get(1).id();
         String path = "/api/v1/inventory/movements";
