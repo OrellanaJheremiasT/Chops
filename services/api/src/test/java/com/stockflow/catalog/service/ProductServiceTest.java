@@ -20,11 +20,13 @@ class ProductServiceTest {
 
     private ProductService service;
 
+    /** Prepara datos y servicios independientes para cada prueba. */
     @BeforeEach
     void setUp() {
         service = new ProductService();
     }
 
+    /** Prepara los datos de entrada del escenario. */
     private ProductRequest request(String sku) {
         return new ProductRequest(
                 "Coca-Cola",
@@ -39,6 +41,7 @@ class ProductServiceTest {
         );
     }
 
+    /** Comprueba el alta de un producto y sus variantes. */
     @Test
     void shouldCreateProduct() {
         ProductResponse product =
@@ -49,6 +52,7 @@ class ProductServiceTest {
         assertEquals(1, service.findAll().size());
     }
 
+    /** Comprueba la normalización del código de variante. */
     @Test
     void shouldNormalizeSku() {
         ProductResponse product =
@@ -60,6 +64,7 @@ class ProductServiceTest {
         );
     }
 
+    /** Comprueba el rechazo de códigos de variante duplicados. */
     @Test
     void shouldRejectDuplicateSku() {
         service.create(request("BEV-COKE-500"));
@@ -77,6 +82,7 @@ class ProductServiceTest {
         );
     }
 
+    /** Comprueba la actualización de un producto existente. */
     @Test
     void shouldUpdateProduct() {
         ProductResponse created =
@@ -111,6 +117,7 @@ class ProductServiceTest {
         );
     }
 
+    /** Comprueba la eliminación del producto. */
     @Test
     void shouldDeleteProduct() {
         ProductResponse created =
@@ -121,6 +128,7 @@ class ProductServiceTest {
         assertTrue(service.findAll().isEmpty());
     }
 
+    /** Verifica la respuesta de producto inexistente. */
     @Test
     void shouldReturn404WhenNotFound() {
         ResponseStatusException error = assertThrows(
