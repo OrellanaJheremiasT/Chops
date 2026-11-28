@@ -5,11 +5,13 @@ import { Check, ChevronDown } from "lucide-react";
 
 import "./ChopsSelect.css";
 
+/** Asocia el valor seleccionable con su etiqueta. */
 type SelectOption = {
   value: string;
   label: string;
 };
 
+/** Define las opciones y controles que recibe el selector. */
 type ChopsSelectProps = {
   id?: string;
   ariaLabel: string;
@@ -19,6 +21,7 @@ type ChopsSelectProps = {
   compact?: boolean;
 };
 
+/** Gestiona la selección, el foco y la apertura de la lista. */
 export default function ChopsSelect({
   id,
   ariaLabel,
@@ -44,15 +47,16 @@ export default function ChopsSelect({
   useEffect(() => {
     if (!open) return;
 
-    function closeOnOutsideClick(event: PointerEvent) {
+    /** Cierra el menú cuando la interacción ocurre fuera del control. */
+    function closeIfOutside(event: PointerEvent) {
       if (!rootRef.current?.contains(event.target as Node)) {
         setOpen(false);
       }
     }
 
-    document.addEventListener("pointerdown", closeOnOutsideClick);
+    document.addEventListener("pointerdown", closeIfOutside);
     return () =>
-      document.removeEventListener("pointerdown", closeOnOutsideClick);
+      document.removeEventListener("pointerdown", closeIfOutside);
   }, [open]);
 
   useEffect(() => {
@@ -61,31 +65,34 @@ export default function ChopsSelect({
     }
   }, [open, focusIndex]);
 
+  /** Abre la lista para elegir una opción. */
   function showOptions() {
     if (options.length === 0) return;
 
     const rect = buttonRef.current?.getBoundingClientRect();
     if (rect) {
       const spaceBelow = window.innerHeight - rect.bottom;
-      const estimatedMenuHeight = Math.min(
+      const menuHeight = Math.min(
         options.length * (window.innerWidth <= 767 ? 44 : 38) + 12,
         window.innerWidth <= 767
           ? Math.min(270, window.innerHeight * 0.42)
           : 220,
       );
-      setOpenAbove(spaceBelow < estimatedMenuHeight && rect.top > spaceBelow);
+      setOpenAbove(spaceBelow < menuHeight && rect.top > spaceBelow);
     }
 
     setFocusIndex(Math.max(0, selectedIndex));
     setOpen(true);
   }
 
+  /** Aplica la opción elegida y cierra la lista. */
   function choose(nextValue: string) {
     onChange(nextValue);
     setOpen(false);
     buttonRef.current?.focus();
   }
 
+  /** Interpreta la navegación por teclado desde el botón del selector. */
   function handleTriggerKey(event: KeyboardEvent<HTMLButtonElement>) {
     if (["ArrowDown", "ArrowUp", "Enter", " "].includes(event.key)) {
       event.preventDefault();
@@ -96,6 +103,7 @@ export default function ChopsSelect({
     }
   }
 
+  /** Gestiona la navegación y confirmación dentro de la lista. */
   function handleOptionKey(
     event: KeyboardEvent<HTMLButtonElement>,
     index: number,
