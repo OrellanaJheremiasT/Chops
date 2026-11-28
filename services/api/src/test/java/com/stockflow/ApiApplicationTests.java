@@ -7,6 +7,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 @SpringBootTest
 class ApiApplicationTests {
 
+	/** Comprueba que Spring pueda iniciar el contexto de la aplicación. */
 	@Test
 	void contextLoads() {
 	}
