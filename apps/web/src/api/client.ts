@@ -6,9 +6,11 @@ const API_BASE_URL = import.meta.env.DEV
 // Pages serves only static assets unless a backend URL was configured at build time.
 export const demoMode = import.meta.env.PROD && !import.meta.env.VITE_API_URL?.trim();
 
+/** Propaga el código HTTP y el detalle de un fallo de la API. */
 export class ApiError extends Error {
   readonly status: number;
 
+  /** Conserva el estado HTTP junto con el detalle recibido. */
   constructor(status: number, message: string) {
     super(message);
     this.name = "ApiError";
@@ -16,6 +18,7 @@ export class ApiError extends Error {
   }
 }
 
+/** Envía la petición y extrae el detalle de error o el contenido JSON. */
 export async function apiRequest<T>(
   path: `/${string}`,
   options: RequestInit = {},
@@ -60,6 +63,7 @@ export async function apiRequest<T>(
   return (await response.json()) as T;
 }
 
+/** Realiza una lectura cancelable usando el cliente común. */
 export function apiGet<T>(
   path: `/${string}`,
   signal?: AbortSignal,
@@ -67,12 +71,14 @@ export function apiGet<T>(
   return apiRequest<T>(path, { method: "GET", signal });
 }
 
+/** Reúne los datos que devuelve la comprobación de salud. */
 export interface HealthResponse {
   status: string;
   application: string;
   version: string;
 }
 
+/** Consulta el estado del backend. */
 export async function getApiHealth(
   signal?: AbortSignal,
 ): Promise<HealthResponse> {
