@@ -6,15 +6,17 @@ import {
 
 import type { ReactNode } from "react";
 
-import { demoInitialBalances as initial, demoItems } from "./catalog";
+import { initialBalances as initial, demoItems } from "./catalog";
 import type { InventoryState, Item } from "./catalog";
 import { applyMovement, isStockArea, type DemoMovement } from "./applyMovement";
 import { Context } from "./operationsHook";
 
 export type { Item };
 
+/** Distingue exhibición y almacén. */
 export type Area = "exhibition" | "warehouse";
 
+/** Clasifica el motivo del cambio en el inventario demo. */
 export type OperationKind =
   | "in"
   | "out"
@@ -22,6 +24,7 @@ export type OperationKind =
   | "loss"
   | "count";
 
+/** Distingue las causas disponibles para registrar una merma. */
 export type LossReason =
   | "Expired"
   | "Quality"
@@ -29,6 +32,7 @@ export type LossReason =
   | "Confirmed Theft"
   | "Other";
 
+/** Describe una operación incluida en el historial demo. */
 export type Operation = {
   id: string;
   createdAt: string;
@@ -44,6 +48,7 @@ export type Operation = {
 
 const STORAGE_KEY = "chops-operations-demo-v1";
 
+/** Agrupa los saldos y las acciones del proveedor de operaciones. */
 export type OperationApi = {
   balances: InventoryState;
   operations: Operation[];
@@ -64,16 +69,19 @@ export type OperationApi = {
   ) => string | null;
 };
 
+/** Define los datos de operaciones recuperables entre sesiones. */
 type SavedState = {
   balances: InventoryState;
   operations: Operation[];
 };
 
 
+/** Comprueba que las unidades sean un entero positivo dentro del rango seguro. */
 const positive = (value: number) =>
   Number.isSafeInteger(value) && value > 0;
 
 // Load existing data or use initial demo data.
+/** Recupera el inventario y las operaciones guardadas en el navegador. */
 function loadSavedState(): SavedState {
   const fallback: SavedState = {
     balances: structuredClone(initial),
@@ -153,6 +161,7 @@ function loadSavedState(): SavedState {
   }
 }
 
+/** Comparte los saldos y las acciones de inventario demo. */
 export function OperationsProvider({
   children,
 }: {
@@ -195,6 +204,7 @@ export function OperationsProvider({
     }
   }, [balances, operations]);
 
+  /** Guarda el estado del inventario demo. */
   function save(
     kind: OperationKind,
     sku: string,
@@ -224,6 +234,7 @@ export function OperationsProvider({
     setOperations((current) => [operation, ...current]);
   }
 
+  /** Registra el movimiento y actualiza los saldos demo. */
   function register(action: DemoMovement): string | null {
     // Validate the proposed balance change before recording it in history.
     const result = applyMovement(balances, action);
@@ -244,6 +255,7 @@ export function OperationsProvider({
     return null;
   }
 
+  /** Registra la merma y descuenta las unidades afectadas. */
   function reportLoss(
     sku: string,
     area: Area,
@@ -282,6 +294,7 @@ export function OperationsProvider({
     return null;
   }
 
+  /** Compara el conteo físico con el saldo y registra la diferencia. */
   function countStock(
     sku: string,
     area: Area,
