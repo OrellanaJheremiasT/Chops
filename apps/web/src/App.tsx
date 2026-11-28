@@ -32,7 +32,7 @@ import {
   X,
 } from "lucide-react";
 
-import ApiConnectionStatus from "./components/ApiConnectionStatus";
+import ApiStatus from "./components/ApiStatus";
 import ChopsSelect from "./components/ChopsSelect";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { readStorage, writeStorage } from "./utils/safeStorage";
@@ -60,8 +60,8 @@ const InventoryPage = lazy(
 const CheckoutPage = lazy(
   () => import("./pages/CheckoutPage")
 );
-const StockMovementsPage = lazy(
-  () => import("./pages/StockMovementsPage")
+const MovementsPage = lazy(
+  () => import("./pages/MovementsPage")
 );
 const LossesPage = lazy(
   () => import("./pages/LossesPage")
@@ -119,6 +119,7 @@ const sections = [
   },
 ];
 
+/** Coordina el menú, el tema y las rutas visibles. */
 function AppContent() {
   const { language, setLanguage, t } = useLanguage();
 
@@ -150,6 +151,7 @@ function AppContent() {
 
   const [openMenuPath, setOpenMenuPath] = useState<string | null>(null);
   const menuOpen = openMenuPath === location.pathname;
+  /** Actualiza el estado de apertura del menú. */
   const setMenuOpen = (value: boolean | ((open: boolean) => boolean)) => {
     const next = typeof value === "function" ? value(menuOpen) : value;
     setOpenMenuPath(next ? location.pathname : null);
@@ -161,6 +163,7 @@ function AppContent() {
   useEffect(() => {
     if (!menuOpen) return;
 
+    /** Gestiona el cierre del control mediante el teclado. */
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setOpenMenuPath(null);
@@ -172,6 +175,7 @@ function AppContent() {
       "(min-width: 769px)"
     );
 
+    /** Cierra el menú móvil cuando la pantalla pasa al diseño de escritorio. */
     const onChange = () => {
       if (mq.matches) {
         setOpenMenuPath(null);
@@ -296,7 +300,7 @@ function AppContent() {
           </span>
 
           <div className="header-controls">
-            <ApiConnectionStatus />
+            <ApiStatus />
 
             <div className="language-picker">
               <Globe
@@ -418,7 +422,7 @@ function AppContent() {
 
                   <Route
                     path="/stock-movements"
-                    element={<StockMovementsPage />}
+                    element={<MovementsPage />}
                   />
 
                   <Route
@@ -445,6 +449,7 @@ function AppContent() {
   );
 }
 
+/** Reúne los proveedores compartidos y la navegación de la aplicación. */
 export default function App() {
   return (
     <LanguageProvider>
