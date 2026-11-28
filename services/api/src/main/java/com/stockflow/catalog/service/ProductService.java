@@ -20,15 +20,18 @@ import java.util.Set;
 @Service
 public class ProductService {
 
+        /** Productos en memoria indexados por su identificador. */
         private final Map<Long, ProductResponse> products =
                 new LinkedHashMap<>();
 
         private long nextId = 1;
 
+    /** Devuelve los productos registrados en el catálogo. */
     public synchronized List<ProductResponse> findAll() {
         return List.copyOf(products.values());
     }
 
+    /** Busca el producto por identificador y señala su ausencia. */
     public synchronized ProductResponse findById(long id) {
         ProductResponse product = products.get(id);
 
@@ -42,6 +45,7 @@ public class ProductService {
         return product;
     }
 
+    /** Registra un producto con sus variantes. */
     public synchronized ProductResponse create(
             ProductRequest request
     ) {
@@ -56,6 +60,7 @@ public class ProductService {
         return product;
     }
 
+    /** Guarda los cambios del producto identificado. */
     public synchronized ProductResponse update(
             long id,
             ProductRequest request
@@ -69,6 +74,7 @@ public class ProductService {
         return updated;
     }
 
+    /** Elimina el producto indicado del catálogo. */
     public synchronized void delete(long id) {
         if (products.remove(id) == null) {
             throw new ResponseStatusException(
@@ -78,6 +84,7 @@ public class ProductService {
         }
     }
 
+    /** Comprueba la unicidad del SKU normalizado dentro y fuera del producto. */
     private ProductResponse toResponse(
             long id,
             ProductRequest request
