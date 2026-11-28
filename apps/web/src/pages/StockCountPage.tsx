@@ -8,6 +8,7 @@ import { useOperations } from "../demo/operationsHook";
 import { itemLabel, matchesItem } from "../demo/operationsHelpers";
 import type { Area } from "../demo/OperationsContext";
 import "../styles/stock-count.css";
+/** Compara las unidades contadas con el saldo teórico. */
 export default function StockCountPage() {
   const { t, language } = useLanguage();
   const { items, balances, operations, countStock } = useOperations();
@@ -25,6 +26,7 @@ export default function StockCountPage() {
     Number(count) >= 0;
   const difference = valid ? Number(count) - current : null;
   const counts = operations.filter((o) => o.kind === "count");
+  /** Registra el conteo físico de la variante seleccionada. */
   function submit(e: FormEvent) {
     e.preventDefault();
     setError("");
