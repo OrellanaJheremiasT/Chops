@@ -13,20 +13,24 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.stockflow.catalog.service.ProductService;
-import com.stockflow.inventory.dto.InventoryMovementRequest;
+import com.stockflow.inventory.dto.MovementRequest;
 import com.stockflow.inventory.service.InventoryService;
 
+/** Coordina el cobro y la salida de stock bajo el mismo bloqueo. */
 @Service
 public class SaleService {
 
+    /** Identifica las unidades de un SKU solicitadas por caja. */
     public record RequestedLine(String sku, long quantity) {}
 
+    /** Conserva la cantidad y el precio aplicado en el momento del cobro. */
     public record SaleLine(
             String sku,
             long quantity,
             BigDecimal unitPrice,
             BigDecimal subtotal) {}
 
+    /** Guarda las líneas cobradas, el total y la ubicación de salida. */
     public record Sale(
             long id,
             Instant createdAt,
@@ -36,16 +40,20 @@ public class SaleService {
 
     private final ProductService products;
     private final InventoryService inventory;
+    /** Ventas registradas en esta instancia, su lectura comparte el bloqueo del inventario. */
     private final List<Sale> sales = new ArrayList<>();
+    /** Identificador reservado para la próxima venta aceptada. */
     private long nextSaleId = 1;
 
+    /** Conecta los precios del catálogo con el libro de inventario que registra las salidas. */
     public SaleService(ProductService products, InventoryService inventory) {
         this.products = products;
         this.inventory = inventory;
     }
 
+    /** Valida todo el carrito antes de registrar la venta y sus salidas. */
     public Sale register(long locationId, List<RequestedLine> requestedLines) {
-        Map<String, Long> quantities = groupQuantities(requestedLines);
+        Map<String, Long> quantities = groupLines(requestedLines);
 
         // Inventory movements and catalog/location updates use this same monitor.
         synchronized (inventory) {
@@ -63,7 +71,7 @@ public class SaleService {
                             HttpStatus.NOT_FOUND, "SKU not found: " + sku);
                 }
 
-                inventory.requireAvailableForOut(sku, locationId, quantity);
+                inventory.requireStock(sku, locationId, quantity);
 
                 BigDecimal subtotal = unitPrice.multiply(BigDecimal.valueOf(quantity));
                 lines.add(new SaleLine(sku, quantity, unitPrice, subtotal));
@@ -75,8 +83,8 @@ public class SaleService {
             String reason = "Sale #" + sale.id();
 
             for (SaleLine line : sale.lines()) {
-                inventory.register(new InventoryMovementRequest(
-                        InventoryMovementRequest.Kind.OUT,
+                inventory.register(new MovementRequest(
+                        MovementRequest.Kind.OUT,
                         line.sku(),
                         locationId,
                         null,
@@ -90,12 +98,14 @@ public class SaleService {
         }
     }
 
+    /** Entrega una copia del historial de ventas bajo el bloqueo de inventario. */
     public List<Sale> findAll() {
         synchronized (inventory) {
             return List.copyOf(sales);
         }
     }
 
+    /** Asocia cada variante con el precio vigente de su producto. */
     private Map<String, BigDecimal> pricesBySku() {
         Map<String, BigDecimal> prices = new LinkedHashMap<>();
         for (var product : products.findAll()) {
@@ -106,7 +116,8 @@ public class SaleService {
         return prices;
     }
 
-    private Map<String, Long> groupQuantities(List<RequestedLine> lines) {
+    /** Suma líneas repetidas por SKU y rechaza cantidades inválidas o desbordadas. */
+    private Map<String, Long> groupLines(List<RequestedLine> lines) {
         if (lines == null || lines.isEmpty()) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST, "Sale requires at least one line");
