@@ -21,34 +21,38 @@ import java.util.List;
 @RequestMapping("/api/v1/products")
 public class ProductController {
 
-    private final ProductService productService;
-    private final InventoryService inventoryService;
+    private final ProductService catalog;
+    private final InventoryService inventory;
 
+    /** Recibe el catálogo y el servicio que protege los SKU con historial. */
     public ProductController(
-            ProductService productService,
-            InventoryService inventoryService
+            ProductService catalog,
+            InventoryService inventory
     ) {
-        this.productService = productService;
-        this.inventoryService = inventoryService;
+        this.catalog = catalog;
+        this.inventory = inventory;
     }
 
+    /** Devuelve los productos registrados en el catálogo. */
     @GetMapping
     public List<ProductResponse> findAll() {
-        return productService.findAll();
+        return catalog.findAll();
     }
 
+    /** Busca el producto por identificador y señala su ausencia. */
     @GetMapping("/{id}")
     public ProductResponse findById(
             @PathVariable long id
     ) {
-        return productService.findById(id);
+        return catalog.findById(id);
     }
 
+    /** Registra un producto con sus variantes. */
     @PostMapping
     public ResponseEntity<ProductResponse> create(
             @Valid @RequestBody ProductRequest request
     ) {
-        ProductResponse created = productService.create(request);
+        ProductResponse created = catalog.create(request);
 
         URI location = URI.create(
                 "/api/v1/products/" + created.id()
@@ -59,19 +63,21 @@ public class ProductController {
                 .body(created);
     }
 
+    /** Guarda los cambios del producto identificado. */
     @PutMapping("/{id}")
     public ProductResponse update(
             @PathVariable long id,
             @Valid @RequestBody ProductRequest request
     ) {
-        return inventoryService.updateProduct(id, request);
+        return inventory.updateProduct(id, request);
     }
 
+    /** Elimina el producto indicado del catálogo. */
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(
             @PathVariable long id
     ) {
-        inventoryService.deleteProduct(id);
+        inventory.deleteProduct(id);
     }
 }
