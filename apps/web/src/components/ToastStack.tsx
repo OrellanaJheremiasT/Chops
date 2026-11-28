@@ -14,6 +14,7 @@ import { ToastContext } from "./toastContext";
 
 import type { ToastKind, ToastAPI } from "./toastContext";
 
+/** Identifica un aviso temporal y su contenido. */
 type Toast = {
   id: number;
   kind: ToastKind;
@@ -39,10 +40,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const sequence = useRef(0);
 
+  /** Retira el aviso identificado de la lista visible. */
   const dismiss = useCallback((id: number) => {
     setToasts((current) => current.filter((toast) => toast.id !== id));
   }, []);
 
+  /** Añade un aviso temporal para el usuario. */
   const notify = useCallback<ToastAPI["notify"]>((message, kind = "info") => {
     const toast: Toast = {
       id: ++sequence.current,
