@@ -16,11 +16,13 @@ import {
 import type { Product, ProductInput, ProductVariant } from "../api/products";
 import {
   inventoryDemoMode,
-  listInventoryBalances,
+  listBalances,
 } from "../api/inventory";
 
+/** Conserva los campos editables del producto en el formulario. */
 type ProductDraft = ProductInput & { id: number | null };
 
+/** Prepara un borrador de producto vacío. */
 function blankProduct(): ProductDraft {
   return {
     id: null,
@@ -31,6 +33,7 @@ function blankProduct(): ProductDraft {
   };
 }
 
+/** Convierte el fallo de la operación en un mensaje visible. */
 function errorMessage(error: unknown, spanish: boolean): string {
   if (error instanceof ApiError) {
     if (error.status === 409 && error.message.includes("inventory history")) {
@@ -60,6 +63,7 @@ function errorMessage(error: unknown, spanish: boolean): string {
     : "Request failed. Make sure the Spring Boot API is running.";
 }
 
+/** Gestiona el catálogo, las variantes y sus formularios de edición. */
 export default function ProductsPage() {
   const { t, language } = useLanguage();
   const spanish = language === "es";
@@ -78,7 +82,7 @@ export default function ProductsPage() {
   const [stockBySku, setStockBySku] = useState<Record<string, number>>({});
   const [stockLoading, setStockLoading] = useState(!inventoryDemoMode);
   const [stockError, setStockError] = useState(false);
-  const [stockRefreshKey, setStockRefreshKey] = useState(0);
+  const [stockVersion, setStockVersion] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -102,7 +106,7 @@ export default function ProductsPage() {
 
     const controller = new AbortController();
 
-    listInventoryBalances(controller.signal)
+    listBalances(controller.signal)
       .then((balances) => {
         if (controller.signal.aborted) return;
 
@@ -122,8 +126,9 @@ export default function ProductsPage() {
       });
 
     return () => controller.abort();
-  }, [stockRefreshKey]);
+  }, [stockVersion]);
 
+  /** Suma las existencias de las variantes del producto. */
   function totalStock(product: Product): number {
     const uniqueSkus = new Set(product.variants.map((variant) => variant.sku));
     return Array.from(uniqueSkus).reduce(
@@ -132,6 +137,7 @@ export default function ProductsPage() {
     );
   }
 
+  /** Vuelve a consultar los productos del catálogo. */
   async function reloadProducts() {
     setLoading(true);
     setLoadError(null);
@@ -139,7 +145,7 @@ export default function ProductsPage() {
     if (!inventoryDemoMode) {
       setStockLoading(true);
       setStockError(false);
-      setStockRefreshKey((current) => current + 1);
+      setStockVersion((current) => current + 1);
     }
 
     try {
@@ -164,11 +170,13 @@ export default function ProductsPage() {
     );
   }, [products, search]);
 
+  /** Prepara el formulario para crear un producto. */
   function openCreate() {
     setEditing(blankProduct());
     setFormError("");
   }
 
+  /** Carga los datos del producto en el formulario. */
   function openEdit(product: Product) {
     setEditing({
       ...product,
@@ -177,6 +185,7 @@ export default function ProductsPage() {
     setFormError("");
   }
 
+  /** Aplica los cambios de una variante al borrador. */
   function updateVariant(
     index: number,
     field: keyof ProductVariant,
@@ -194,6 +203,7 @@ export default function ProductsPage() {
     });
   }
 
+  /** Valida el borrador y guarda el producto. */
   async function saveProduct(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!editing || working) return;
@@ -268,6 +278,7 @@ export default function ProductsPage() {
     }
   }
 
+  /** Solicita y procesa la eliminación del producto. */
   async function removeProduct(product: Product) {
     if (working) return;
     const confirmed = await dialog.confirm({
