@@ -4,6 +4,7 @@ import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 
 import "./ChopsDatePicker.css";
 
+/** Define las propiedades que recibe el componente. */
 type Props = {
   label: string;
   value: string;
@@ -12,11 +13,13 @@ type Props = {
   locale?: string;
 };
 
+/** Convierte la fecha local en una clave de calendario. */
 function formatKey(year: number, month: number, day: number): string {
   return `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
 // Parse components locally because ISO date-only parsing would interpret the key as UTC.
+/** Reconstruye una fecha local desde su clave de calendario. */
 function fromKey(value: string): Date {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return new Date();
   const [year, month, day] = value.split("-").map(Number);
@@ -28,6 +31,7 @@ function fromKey(value: string): Date {
     : new Date();
 }
 
+/** Permite elegir una fecha en el calendario. */
 export default function ChopsDatePicker({
   label,
   value,
@@ -45,9 +49,11 @@ export default function ChopsDatePicker({
 
   useEffect(() => {
     if (!open) return;
+    /** Detecta las pulsaciones que ocurren fuera del calendario. */
     const onPointer = (event: PointerEvent) => {
       if (!container.current?.contains(event.target as Node)) setOpen(false);
     };
+    /** Gestiona el cierre del control mediante el teclado. */
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setOpen(false);
@@ -78,6 +84,7 @@ export default function ChopsDatePicker({
       }).format(selected)
     : "—";
 
+  /** Cambia el mes visible manteniendo la selección de fecha. */
   function moveMonth(change: number) {
     setMonth(
       (current) =>
