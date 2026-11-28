@@ -1,10 +1,10 @@
 package com.stockflow.inventory.controller;
 
-import com.stockflow.catalog.dto.ProductRequest;
-import com.stockflow.catalog.service.ProductService;
-import com.stockflow.locations.dto.BranchRequest;
-import com.stockflow.locations.dto.StorageLocationRequest;
-import com.stockflow.locations.service.LocationService;
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -13,21 +13,22 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
-
-import java.math.BigDecimal;
-import java.util.List;
-import java.util.Locale;
-import java.util.UUID;
-
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.stockflow.catalog.dto.ProductRequest;
+import com.stockflow.catalog.service.ProductService;
+import com.stockflow.locations.dto.BranchRequest;
+import com.stockflow.locations.dto.LocationRequest;
+import com.stockflow.locations.service.LocationService;
+
 /** Exercise inventory through HTTP so request validation, status codes, and movement effects are checked together. */
 @SpringBootTest
 @AutoConfigureMockMvc
 
+/** Verifica las reglas y los resultados observables de InventoryController. */
 class InventoryControllerTest {
 
     private static final String BASE = "/api/v1/inventory";
@@ -44,7 +45,9 @@ class InventoryControllerTest {
     private long warehouse;
     private long exhibition;
 
+    /** Prepara datos y servicios independientes para cada prueba. */
     @BeforeEach
+    @SuppressWarnings("unused")
     void setUp() {
         sku = "MOV-" + UUID.randomUUID().toString().toUpperCase(Locale.ROOT);
 
@@ -57,14 +60,16 @@ class InventoryControllerTest {
         exhibition = locationOfType("exhibition");
     }
 
+    /** Localiza el área de prueba por su tipo dentro de la sucursal. */
     private long locationOfType(String type) {
-        return locations.findAllLocations().stream()
+        return locations.findLocations().stream()
                 .filter(item -> Long.valueOf(branchId).equals(item.branchId()))
                 .filter(item -> type.equals(item.type()))
                 .findFirst().orElseThrow().id();
 
     }
 
+    /** Envía un movimiento al controlador mediante HTTP. */
     private ResultActions move(String kind, String itemSku, Long from, Long to, long units)
             throws Exception {
         String body = """
@@ -77,6 +82,7 @@ class InventoryControllerTest {
                 .content(body));
     }
 
+    /** Comprueba el saldo devuelto por la API. */
     private void expectBalance(long locationId, int expected) throws Exception {
         mvc.perform(get(BASE + "/balances")
                         .param("sku", sku)
@@ -86,8 +92,9 @@ class InventoryControllerTest {
                 .andExpect(jsonPath("$[0].quantity").value(expected));
     }
 
+    /** Verifica que una salida rechazada conserve las existencias previas. */
     @Test
-    void registersThreeMovementsAndPreservesBalancesAfterRejectedExit() throws Exception {
+    void rejectedExitKeepsBalances() throws Exception {
         move("IN", sku, null, warehouse, 20)
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").isNumber())
@@ -125,9 +132,10 @@ class InventoryControllerTest {
                 .andExpect(jsonPath("$.length()").value(2));
     }
 
+    /** Verifica que un movimiento inválido no genere un asiento. */
     @Test
-    void rejectsInvalidMovementsWithoutWritingHistory() throws Exception {
-        long inactive = locations.createLocation(new StorageLocationRequest(
+    void invalidMovesLeaveNoHistory() throws Exception {
+        long inactive = locations.createLocation(new LocationRequest(
                 "Reserva inactiva", "", "warehouse", branchId, false
         )).id();
 
