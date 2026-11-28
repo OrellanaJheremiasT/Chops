@@ -9,14 +9,16 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1")
 public class HealthController {
 
-    private final HealthService healthService;
+    private final HealthService service;
 
-    public HealthController(HealthService healthService) {
-        this.healthService = healthService;
+    /** Recibe el servicio que informa del estado de la aplicación. */
+    public HealthController(HealthService service) {
+        this.service = service;
     }
 
+    /** Devuelve el estado y la versión de la aplicación. */
     @GetMapping("/health")
     public HealthResponse health() {
-        return healthService.getHealth();
+        return service.getHealth();
     }
 }
