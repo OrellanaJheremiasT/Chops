@@ -3,6 +3,7 @@ import type { Product, ProductInput } from "../api/products";
 import { demoItems } from "./catalog";
 
 // Demo catalog derived from the shared demo items (variants grouped by product).
+/** Agrupa las variantes de muestra por producto. */
 function buildDemoProducts(): Product[] {
   const byName = new Map<string, Product>();
 
@@ -26,14 +27,17 @@ function buildDemoProducts(): Product[] {
   return [...byName.values()];
 }
 
+/** Copia editable del catálogo demo de esta pestaña. */
 let demoProducts: Product[] = buildDemoProducts();
 
 let nextDemoId = demoProducts.length + 1;
 
+/** Devuelve los productos registrados en el catálogo. */
 export function listProducts(): Product[] {
   return structuredClone(demoProducts);
 }
 
+/** Registra un producto con sus variantes. */
 export function createProduct(
   input: ProductInput
 ): Product {
@@ -42,6 +46,7 @@ export function createProduct(
   return structuredClone(created);
 }
 
+/** Guarda los cambios del producto identificado. */
 export function updateProduct(
   id: number,
   input: ProductInput
@@ -54,6 +59,7 @@ export function updateProduct(
   return structuredClone(updated);
 }
 
+/** Elimina el producto indicado del catálogo. */
 export function deleteProduct(id: number): void {
   demoProducts = demoProducts.filter((item) => item.id !== id);
 }
