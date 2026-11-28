@@ -20,6 +20,7 @@ const snapshot = {
 };
 
 test("balances follow branch and location filters, including empty variants", () => {
+  /** Extrae las cantidades visibles del inventario para comparar los filtros. */
   const quantities = (visible, id) => buildStockRows(snapshot, visible, id)
     .map(({ exhibition, warehouse }) => [exhibition, warehouse]);
   assert.deepEqual(quantities([shop, depot], "all"), [[8, 13], [0, 0]]);
