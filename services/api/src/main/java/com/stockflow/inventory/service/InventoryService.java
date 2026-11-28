@@ -1,27 +1,10 @@
 
 package com.stockflow.inventory.service;
 
-import com.stockflow.catalog.dto.ProductRequest;
-import com.stockflow.catalog.dto.ProductResponse;
-import com.stockflow.locations.dto.BranchRequest;
-import com.stockflow.locations.dto.BranchResponse;
-import com.stockflow.catalog.service.ProductService;
-import com.stockflow.inventory.dto.InventoryBalanceResponse;
-import com.stockflow.inventory.dto.InventoryMovementRequest;
-import com.stockflow.inventory.dto.InventoryMovementResponse;
-import com.stockflow.inventory.model.StockKey;
-import com.stockflow.locations.dto.StorageLocationRequest;
-import com.stockflow.locations.dto.StorageLocationResponse;
-import com.stockflow.locations.service.LocationService;
-
-import org.springframework.http.HttpStatus;
-import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
-
 import java.time.Instant;
 import java.util.ArrayDeque;
-import java.util.Deque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -29,6 +12,23 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
+
+import com.stockflow.catalog.dto.ProductRequest;
+import com.stockflow.catalog.dto.ProductResponse;
+import com.stockflow.catalog.service.ProductService;
+import com.stockflow.inventory.dto.InventoryBalanceResponse;
+import com.stockflow.inventory.dto.InventoryMovementRequest;
+import com.stockflow.inventory.dto.InventoryMovementResponse;
+import com.stockflow.inventory.model.StockKey;
+import com.stockflow.locations.dto.BranchRequest;
+import com.stockflow.locations.dto.BranchResponse;
+import com.stockflow.locations.dto.StorageLocationRequest;
+import com.stockflow.locations.dto.StorageLocationResponse;
+import com.stockflow.locations.service.LocationService;
 
 /** One service monitor coordinates the balance ledger, history, and writes that could invalidate inventory references. */
 @Service
@@ -226,6 +226,23 @@ public class InventoryService {
 
         return movement;
     }
+
+    public synchronized void requireAvailableForOut(
+        String sku,
+        long locationId,
+        long quantity) {
+    if (quantity <= 0) {
+        throw badRequest("Quantity must be positive");
+    }
+
+    requireSku(sku);
+    requireActiveLocation(locationId);
+
+    long available = balances.getOrDefault(new StockKey(sku, locationId), 0L);
+    if (available < quantity) {
+        throw conflict("Insufficient stock");
+    }
+}
 
     private void requireSku(String sku) {
         boolean exists = products.findAll().stream()
