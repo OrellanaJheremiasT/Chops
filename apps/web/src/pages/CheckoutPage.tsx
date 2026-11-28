@@ -14,10 +14,12 @@ import {
 } from "lucide-react";
 
 import { useLanguage } from "../i18n/languageHook";
-import { demoInitialBalances, demoItems } from "../demo/catalog";
+import { initialBalances, demoItems } from "../demo/catalog";
 
+/** Distingue los medios de pago de la caja. */
 type PaymentMethod = "cash" | "card";
 
+/** Reúne los datos que caja necesita para vender una variante. */
 type CatalogItem = {
   sku: string;
   barcode: string;
@@ -27,15 +29,18 @@ type CatalogItem = {
   exhibitionStock: number;
 };
 
+/** Identifica la variante y las unidades añadidas al carrito. */
 type CartItem = {
   sku: string;
   quantity: number;
 };
 
-type CartDisplayItem = CatalogItem & {
+/** Combina los datos del catálogo con las cantidades del carrito. */
+type CartRow = CatalogItem & {
   quantity: number;
 };
 
+/** Conserva el detalle cobrado por una línea de venta. */
 type ReceiptItem = {
   sku: string;
   name: string;
@@ -44,6 +49,7 @@ type ReceiptItem = {
   quantity: number;
 };
 
+/** Reúne las líneas, importes y forma de pago del comprobante. */
 type SaleReceipt = {
   id: string;
   createdAt: string;
@@ -61,13 +67,15 @@ const initialCatalog: CatalogItem[] = demoItems.map((item) => ({
   name: item.name,
   variant: item.variant,
   priceCents: Math.round(item.price * 100),
-  exhibitionStock: demoInitialBalances[item.sku].exhibition,
+  exhibitionStock: initialBalances[item.sku].exhibition,
 }));
 
+/** Formatea el importe para su presentación en caja. */
 function formatMoney(cents: number) {
   return `S/ ${(cents / 100).toFixed(2)}`;
 }
 
+/** Gestiona el carrito, el cobro y el comprobante de la caja demo. */
 export default function CheckoutPage() {
   const { t, language } = useLanguage();
 
@@ -100,7 +108,7 @@ export default function CheckoutPage() {
     });
   }, [catalog, search]);
 
-  const cartProducts: CartDisplayItem[] = cart.flatMap((entry) => {
+  const cartProducts: CartRow[] = cart.flatMap((entry) => {
     const product = catalog.find((item) => item.sku === entry.sku);
 
     if (!product) return [];
@@ -127,12 +135,14 @@ export default function CheckoutPage() {
   const changeCents =
     paymentMethod === "cash" ? Math.max(0, receivedCents - totalCents) : 0;
 
-  function getCartQuantity(sku: string) {
+  /** Busca las unidades de un SKU presentes en el carrito. */
+  function cartQuantity(sku: string) {
     return cart.find((item) => item.sku === sku)?.quantity ?? 0;
   }
 
+  /** Incorpora una unidad al carrito según el stock disponible. */
   function addToCart(product: CatalogItem) {
-    const currentQuantity = getCartQuantity(product.sku);
+    const currentQuantity = cartQuantity(product.sku);
 
     if (currentQuantity >= product.exhibitionStock) {
       setError("Not enough exhibition stock.");
@@ -156,12 +166,13 @@ export default function CheckoutPage() {
     setError("");
   }
 
+  /** Ajusta las unidades de la línea seleccionada. */
   function changeQuantity(sku: string, difference: number) {
     const product = catalog.find((item) => item.sku === sku);
 
     if (!product) return;
 
-    const nextQuantity = getCartQuantity(sku) + difference;
+    const nextQuantity = cartQuantity(sku) + difference;
 
     if (nextQuantity > product.exhibitionStock) {
       setError("Not enough exhibition stock.");
@@ -182,18 +193,21 @@ export default function CheckoutPage() {
     setError("");
   }
 
+  /** Quita la variante seleccionada del carrito. */
   function removeFromCart(sku: string) {
     setCart((current) => current.filter((item) => item.sku !== sku));
 
     setError("");
   }
 
+  /** Vacía las líneas de la compra actual. */
   function clearCart() {
     setCart([]);
     setCashReceived("");
     setError("");
   }
 
+  /** Valida el cobro y genera el comprobante de la venta demo. */
   function completeSale(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
@@ -301,7 +315,7 @@ export default function CheckoutPage() {
 
           <div className="checkout-catalog">
             {filteredCatalog.map((product) => {
-              const selected = getCartQuantity(product.sku);
+              const selected = cartQuantity(product.sku);
 
               const available = product.exhibitionStock - selected;
 
