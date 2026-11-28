@@ -6,9 +6,12 @@ import { AlertTriangle, RotateCw } from "lucide-react";
 import { useLanguage } from "../i18n/languageHook";
 import "./StatusPanel.css";
 
+/** Define las propiedades que recibe el componente. */
 type Props = { children: ReactNode };
+/** Conserva el error capturado al renderizar los componentes hijos. */
 type State = { error: Error | null };
 
+/** Muestra el fallo de renderizado y ofrece volver a intentar. */
 function ErrorPanel({ error, onRetry }: { error: Error; onRetry: () => void }) {
   const { t } = useLanguage();
 
@@ -49,14 +52,17 @@ function ErrorPanel({ error, onRetry }: { error: Error; onRetry: () => void }) {
 export default class ErrorBoundary extends Component<Props, State> {
   state: State = { error: null };
 
+  /** Conserva el fallo para mostrar la vista de recuperación. */
   static getDerivedStateFromError(error: Error): State {
     return { error };
   }
 
+  /** Registra los detalles del fallo de renderizado. */
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error("Chops render error:", error, info.componentStack);
   }
 
+  /** Elige entre la vista de recuperación y el contenido normal. */
   render() {
     if (this.state.error) {
       return (
