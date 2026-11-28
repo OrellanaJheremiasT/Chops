@@ -2,6 +2,7 @@
 import type { CSSProperties } from "react";
 import "./Skeleton.css";
 
+/** Configura las dimensiones del marcador de carga. */
 type SkeletonProps = {
   width?: CSSProperties["width"];
   height?: CSSProperties["height"];
