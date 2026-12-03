@@ -2,6 +2,10 @@ package com.stockflow.sales.service;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -17,6 +21,7 @@ import com.stockflow.catalog.service.ProductService;
 import com.stockflow.inventory.dto.MovementRequest;
 import com.stockflow.inventory.service.InventoryService;
 import com.stockflow.locations.dto.BranchRequest;
+import com.stockflow.locations.dto.LocationRequest;
 import com.stockflow.locations.service.LocationService;
 
 /** Verifica las reglas y los resultados observables de SaleService. */
@@ -110,6 +115,108 @@ class SaleServiceTest {
         assertEquals(balancesBefore, inventory.findBalances(null, locationId, null));
         assertEquals(movementsBefore, inventory.findMovements(null, locationId));
         assertTrue(sales.findAll().isEmpty());
+    }
+
+    /** Las dos cajas parten con una unidad disponible y compiten por el mismo SKU. */
+    @Test
+    void lastUnitIsSoldOnce() throws Exception {
+        inventory.register(new MovementRequest(
+                MovementRequest.Kind.OUT, "AGUA-A", locationId, null, 9, "Setup"));
+        var before = inventory.findMovements(null, locationId);
+        var start = new CyclicBarrier(2);
+        Callable<Boolean> checkout = () -> {
+            start.await(5, TimeUnit.SECONDS);
+            try {
+                sales.register(locationId, List.of(new SaleService.RequestedLine("AGUA-A", 1)));
+                return true;
+            } catch (ResponseStatusException error) {
+                assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
+                assertEquals("Insufficient stock", error.getReason());
+                return false;
+            }
+        };
+
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var first = pool.submit(checkout);
+            var second = pool.submit(checkout);
+            var outcomes = List.of(first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS));
+            assertEquals(1L, outcomes.stream().filter(Boolean::booleanValue).count());
+        }
+
+        var receipts = sales.findAll();
+        assertEquals(1, receipts.size());
+        assertEquals(0L, balance("AGUA-A"));
+        assertEquals(2L, balance("AGUA-B"));
+        var after = inventory.findMovements(null, locationId);
+        assertEquals(before, after.subList(1, after.size()));
+        var out = after.getFirst();
+        assertEquals(MovementRequest.Kind.OUT, out.kind());
+        assertEquals("AGUA-A", out.sku());
+        assertEquals(1L, out.quantity());
+        assertEquals(Long.valueOf(locationId), out.fromLocationId());
+        assertEquals("Sale #" + receipts.getFirst().id(), out.reason());
+    }
+
+    /** El cambio de precio se aplica a ventas futuras y respeta el importe ya cobrado. */
+    @Test
+    void priceChangeKeepsReceipt() {
+        var cart = List.of(new SaleService.RequestedLine("AGUA-A", 1));
+        var first = sales.register(locationId, cart);
+        var product = products.findAll().getFirst();
+        inventory.updateProduct(product.id(), new ProductRequest(
+                product.name(), product.category(), new BigDecimal("3.10"),
+                product.variants().stream()
+                        .map(v -> new ProductRequest.VariantRequest(v.sku(), v.name())).toList()));
+        var second = sales.register(locationId, cart);
+
+        assertEquals(List.of(first, second), sales.findAll());
+        assertEquals(new BigDecimal("2.45"), first.total());
+        assertEquals(new BigDecimal("2.45"), first.lines().getFirst().unitPrice());
+        assertEquals(new BigDecimal("3.10"), second.total());
+        assertEquals(8L, balance("AGUA-A"));
+        assertEquals(2L, balance("AGUA-B"));
+        var history = inventory.findMovements("AGUA-A", locationId);
+        assertEquals(3, history.size());
+        assertEquals("Sale #" + second.id(), history.get(0).reason());
+        assertEquals("Sale #" + first.id(), history.get(1).reason());
+    }
+
+    /** Una venta agotada conserva tanto la variante como la identidad de la ubicación. */
+    @Test
+    void soldOutKeepsReferences() {
+        var sale = sales.register(locationId, List.of(new SaleService.RequestedLine("AGUA-A", 10),
+                new SaleService.RequestedLine("AGUA-B", 2)));
+        var location = locations.findLocation(locationId);
+        var other = locations.createBranch(new BranchRequest("Norte", "Av. Norte", true));
+        var product = products.findAll().getFirst();
+        var history = inventory.findMovements(null, locationId);
+
+        var fewerVariants = new ProductRequest(product.name(), product.category(), product.price(),
+                List.of(new ProductRequest.VariantRequest("AGUA-B", "Con gas")));
+        var moved = new LocationRequest(location.name(), location.description(), location.type(),
+                other.id(), location.active());
+        assertConflict("Cannot remove a SKU with inventory history",
+                () -> inventory.updateProduct(product.id(), fewerVariants));
+        assertConflict("Cannot delete a product with inventory history",
+                () -> inventory.deleteProduct(product.id()));
+        assertConflict("Cannot change location type or branch after stock movements",
+                () -> inventory.updateLocation(locationId, moved));
+        assertConflict("Cannot delete a location with inventory history",
+                () -> inventory.deleteLocation(locationId));
+
+        assertEquals(product, products.findById(product.id()));
+        assertEquals(location, locations.findLocation(locationId));
+        assertEquals(0L, balance("AGUA-A"));
+        assertEquals(0L, balance("AGUA-B"));
+        assertEquals(history, inventory.findMovements(null, locationId));
+        assertEquals(List.of(sale), sales.findAll());
+    }
+
+    /** Verifica el código y el detalle de conflicto que reciben los consumidores. */
+    private void assertConflict(String detail, Runnable action) {
+        var error = assertThrows(ResponseStatusException.class, action::run);
+        assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
+        assertEquals(detail, error.getReason());
     }
 
     /** Registra una entrada para preparar existencias. */
