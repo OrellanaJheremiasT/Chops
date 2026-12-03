@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import type { FormEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { FormEvent, KeyboardEvent } from "react";
 import { Pencil, Plus, RefreshCcw, Search, Trash2, X } from "lucide-react";
 
 import { ApiError } from "../api/client";
@@ -33,7 +33,7 @@ function blankProduct(): ProductDraft {
 
 /** Extrae los códigos informados y conserva los ceros iniciales. */
 function barcodes(variants: ProductVariant[]): string[] {
-  return variants.flatMap(variant => {
+  return variants.flatMap((variant) => {
     const code = variant.barcode?.trim();
     return code ? [code] : [];
   });
@@ -90,6 +90,58 @@ export default function ProductsPage() {
   const [loadError, setLoadError] = useState<unknown>(null);
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState(false);
+  const modalRef = useRef<HTMLDialogElement>(null);
+  const openerRef = useRef<HTMLButtonElement>(null);
+  const addRef = useRef<HTMLButtonElement>(null);
+  const formOpen = editing !== null;
+
+  useLayoutEffect(() => {
+    if (formOpen) {
+      const modal = modalRef.current;
+      if (!modal) return;
+
+      if (!modal.open) modal.showModal();
+      modal.querySelector<HTMLInputElement>("#product-name")?.focus();
+      return;
+    }
+
+    const opener = openerRef.current;
+    if (!opener) return;
+
+    // Una edición puede hacer que la fila desaparezca del filtro actual.
+    if (opener.isConnected && !opener.disabled) {
+      opener.focus();
+    } else {
+      addRef.current?.focus();
+    }
+
+    openerRef.current = null;
+  }, [formOpen]);
+
+  /** Mantiene el recorrido de Tab dentro de los controles habilitados del formulario. */
+  function handleModalKey(event: KeyboardEvent<HTMLDialogElement>) {
+    if (event.key !== "Tab") return;
+
+    const controls = event.currentTarget.querySelectorAll<HTMLElement>(
+      "button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled)",
+    );
+
+    const first = controls[0];
+    const last = controls[controls.length - 1];
+
+    if (!first || !last) {
+      event.preventDefault();
+      return;
+    }
+
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
 
   const [stockBySku, setStockBySku] = useState<Record<string, number>>({});
   const [stockLoading, setStockLoading] = useState(!inventoryDemoMode);
@@ -100,7 +152,7 @@ export default function ProductsPage() {
     const controller = new AbortController();
 
     listProducts(controller.signal)
-      .then(items => {
+      .then((items) => {
         if (!controller.signal.aborted) setProducts(items);
       })
       .catch((error: unknown) => {
@@ -119,7 +171,7 @@ export default function ProductsPage() {
     const controller = new AbortController();
 
     listBalances(controller.signal)
-      .then(rows => {
+      .then((rows) => {
         if (controller.signal.aborted) return;
 
         const totals: Record<string, number> = {};
@@ -141,18 +193,21 @@ export default function ProductsPage() {
   }, [version]);
 
   const query = search.trim().toLowerCase();
-  const filteredProducts = products.filter(product =>
-    product.name.toLowerCase().includes(query) ||
-    product.category.toLowerCase().includes(query) ||
-    product.variants.some(variant =>
-      variant.sku.toLowerCase().includes(query) ||
-      (productsDemoMode && Boolean(variant.barcode?.toLowerCase().includes(query)))
-    )
+  const filteredProducts = products.filter(
+    (product) =>
+      product.name.toLowerCase().includes(query) ||
+      product.category.toLowerCase().includes(query) ||
+      product.variants.some(
+        (variant) =>
+          variant.sku.toLowerCase().includes(query) ||
+          (productsDemoMode &&
+            Boolean(variant.barcode?.toLowerCase().includes(query))),
+      ),
   );
 
   /** Suma las unidades de las variantes usando la fuente activa de inventario. */
   function totalStock(product: Product): number {
-    const skus = new Set(product.variants.map(variant => variant.sku));
+    const skus = new Set(product.variants.map((variant) => variant.sku));
     let total = 0;
 
     for (const sku of skus) {
@@ -172,7 +227,7 @@ export default function ProductsPage() {
     const stock = Object.hasOwn(balances, sku) ? balances[sku] : undefined;
     return (
       Boolean(stock && (stock.exhibition > 0 || stock.warehouse > 0)) ||
-      operations.some(op => op.sku === sku)
+      operations.some((op) => op.sku === sku)
     );
   }
 
@@ -184,7 +239,7 @@ export default function ProductsPage() {
       setStockLoading(true);
       setStockError(false);
     }
-    setVersion(current => current + 1);
+    setVersion((current) => current + 1);
   }
 
   /** Abre un formulario vacío para crear un producto. */
@@ -198,7 +253,7 @@ export default function ProductsPage() {
     setFormError("");
     setEditing({
       ...product,
-      variants: product.variants.map(variant => ({ ...variant })),
+      variants: product.variants.map((variant) => ({ ...variant })),
     });
   }
 
@@ -208,13 +263,13 @@ export default function ProductsPage() {
     field: keyof ProductVariant,
     value: string,
   ) {
-    setEditing(current => {
+    setEditing((current) => {
       if (!current) return null;
 
       return {
         ...current,
         variants: current.variants.map((variant, position) =>
-          position === index ? { ...variant, [field]: value } : variant
+          position === index ? { ...variant, [field]: value } : variant,
         ),
       };
     });
@@ -229,7 +284,7 @@ export default function ProductsPage() {
       name: editing.name.trim(),
       category: editing.category.trim(),
       price: editing.price,
-      variants: editing.variants.map(variant => ({
+      variants: editing.variants.map((variant) => ({
         sku: variant.sku.trim().toUpperCase(),
         name: variant.name.trim(),
         ...(productsDemoMode ? { barcode: variant.barcode?.trim() ?? "" } : {}),
@@ -240,7 +295,7 @@ export default function ProductsPage() {
       !payload.name ||
       !payload.category ||
       payload.variants.length === 0 ||
-      payload.variants.some(variant => !variant.sku || !variant.name)
+      payload.variants.some((variant) => !variant.sku || !variant.name)
     ) {
       setFormError(t("Complete all required fields."));
       return;
@@ -252,46 +307,59 @@ export default function ProductsPage() {
       payload.price < 0 ||
       Math.abs(cents - Math.round(cents)) > 1e-6
     ) {
-      setFormError(spanish
-        ? "El precio debe ser válido, no negativo y tener máximo 2 decimales."
-        : "Price must be non-negative with up to 2 decimal places.");
+      setFormError(
+        spanish
+          ? "El precio debe ser válido, no negativo y tener máximo 2 decimales."
+          : "Price must be non-negative with up to 2 decimal places.",
+      );
       return;
     }
 
-    const others = products.filter(product => product.id !== editing.id);
-    const skus = payload.variants.map(variant => variant.sku);
+    const others = products.filter((product) => product.id !== editing.id);
+    const skus = payload.variants.map((variant) => variant.sku);
     const usedSkus = new Set(
-      others.flatMap(product => product.variants.map(variant => variant.sku))
+      others.flatMap((product) =>
+        product.variants.map((variant) => variant.sku),
+      ),
     );
 
-    if (new Set(skus).size !== skus.length || skus.some(sku => usedSkus.has(sku))) {
+    if (
+      new Set(skus).size !== skus.length ||
+      skus.some((sku) => usedSkus.has(sku))
+    ) {
       setFormError(t("Each SKU must be unique."));
       return;
     }
 
     if (productsDemoMode) {
-      const original = products.find(product => product.id === editing.id);
+      const original = products.find((product) => product.id === editing.id);
       const removesUsedSku = original?.variants.some(
-        variant => !skus.includes(variant.sku) && hasStockRef(variant.sku)
+        (variant) => !skus.includes(variant.sku) && hasStockRef(variant.sku),
       );
 
       if (removesUsedSku) {
-        setFormError(spanish
-          ? "Conserva los SKU que tienen existencias o historial."
-          : "Keep SKUs that have stock or inventory history.");
+        setFormError(
+          spanish
+            ? "Conserva los SKU que tienen existencias o historial."
+            : "Keep SKUs that have stock or inventory history.",
+        );
         return;
       }
 
       const codes = barcodes(payload.variants);
-      const usedCodes = new Set(others.flatMap(product => barcodes(product.variants)));
+      const usedCodes = new Set(
+        others.flatMap((product) => barcodes(product.variants)),
+      );
 
       if (
         new Set(codes).size !== codes.length ||
-        codes.some(code => usedCodes.has(code))
+        codes.some((code) => usedCodes.has(code))
       ) {
-        setFormError(spanish
-          ? "Cada código de barras debe identificar una sola variante."
-          : "Each barcode must identify a single variant.");
+        setFormError(
+          spanish
+            ? "Cada código de barras debe identificar una sola variante."
+            : "Each barcode must identify a single variant.",
+        );
         return;
       }
     }
@@ -302,17 +370,21 @@ export default function ProductsPage() {
     try {
       if (editing.id === null) {
         const created = await createProduct(payload);
-        setProducts(current => [...current, created]);
+        setProducts((current) => [...current, created]);
       } else {
         const updated = await updateProduct(editing.id, payload);
-        setProducts(current =>
-          current.map(product => product.id === updated.id ? updated : product)
+        setProducts((current) =>
+          current.map((product) =>
+            product.id === updated.id ? updated : product,
+          ),
         );
       }
 
       setEditing(null);
       notify(
-        spanish ? "Producto guardado correctamente." : "Product saved successfully.",
+        spanish
+          ? "Producto guardado correctamente."
+          : "Product saved successfully.",
         "success",
       );
     } catch (error) {
@@ -326,7 +398,10 @@ export default function ProductsPage() {
   async function removeProduct(product: Product) {
     if (working) return;
 
-    if (productsDemoMode && product.variants.some(variant => hasStockRef(variant.sku))) {
+    if (
+      productsDemoMode &&
+      product.variants.some((variant) => hasStockRef(variant.sku))
+    ) {
       notify(
         spanish
           ? "Este producto tiene existencias o historial de inventario."
@@ -354,7 +429,9 @@ export default function ProductsPage() {
 
     try {
       await deleteProduct(product.id);
-      setProducts(current => current.filter(item => item.id !== product.id));
+      setProducts((current) =>
+        current.filter((item) => item.id !== product.id),
+      );
       notify(spanish ? "Producto eliminado." : "Product deleted.", "success");
     } catch (error) {
       setLoadError(error);
@@ -371,7 +448,11 @@ export default function ProductsPage() {
           <p>{t("Manage your product catalog and SKU variants.")}</p>
         </div>
         <span className="badge badge-info">
-          {productsDemoMode ? t("Demo Data") : spanish ? "API conectada" : "API data"}
+          {productsDemoMode
+            ? t("Demo Data")
+            : spanish
+              ? "API conectada"
+              : "API data"}
         </span>
       </div>
 
@@ -388,7 +469,7 @@ export default function ProductsPage() {
                 : t("Search by name, category or SKU...")
             }
             value={search}
-            onChange={event => setSearch(event.target.value)}
+            onChange={(event) => setSearch(event.target.value)}
           />
         </div>
 
@@ -405,7 +486,11 @@ export default function ProductsPage() {
         <button
           type="button"
           className="btn btn-primary"
-          onClick={openCreate}
+          ref={addRef}
+          onClick={(event) => {
+            openerRef.current = event.currentTarget;
+            openCreate();
+          }}
           disabled={loading || loadError !== null || working}
         >
           <Plus size={17} />
@@ -443,77 +528,97 @@ export default function ProductsPage() {
           <tbody>
             {loading && (
               <tr>
-                <td colSpan={6} className="products-empty">{t("Loading…")}</td>
+                <td colSpan={6} className="products-empty">
+                  {t("Loading…")}
+                </td>
               </tr>
             )}
 
-            {!loading && loadError === null && filteredProducts.map(product => (
-              <tr key={product.id}>
-                <td><strong>{product.name}</strong></td>
-                <td>{product.category}</td>
-                <td>
-                  <div className="product-variants">
-                    {product.variants.map(variant => (
-                      <span key={variant.sku}>
-                        {variant.name}: <code>{variant.sku}</code>
-                        {productsDemoMode && variant.barcode && (
-                          <> · <code>{variant.barcode}</code></>
-                        )}
-                      </span>
-                    ))}
-                  </div>
-                </td>
-                <td>S/ {product.price.toFixed(2)}</td>
-                <td>
-                  <span
-                    className="badge badge-info"
-                    title={
-                      stockError
-                        ? spanish
-                          ? "No se pudieron consultar las existencias"
-                          : "Could not retrieve stock balances"
+            {!loading &&
+              loadError === null &&
+              filteredProducts.map((product) => (
+                <tr key={product.id}>
+                  <td>
+                    <strong>{product.name}</strong>
+                  </td>
+                  <td>{product.category}</td>
+                  <td>
+                    <div className="product-variants">
+                      {product.variants.map((variant) => (
+                        <span key={variant.sku}>
+                          {variant.name}: <code>{variant.sku}</code>
+                          {productsDemoMode && variant.barcode && (
+                            <>
+                              {" "}
+                              · <code>{variant.barcode}</code>
+                            </>
+                          )}
+                        </span>
+                      ))}
+                    </div>
+                  </td>
+                  <td>S/ {product.price.toFixed(2)}</td>
+                  <td>
+                    <span
+                      className="badge badge-info"
+                      title={
+                        stockError
+                          ? spanish
+                            ? "No se pudieron consultar las existencias"
+                            : "Could not retrieve stock balances"
+                          : stockLoading
+                            ? t("Loading…")
+                            : spanish
+                              ? "Existencias totales en todas las ubicaciones"
+                              : "Total stock across all locations"
+                      }
+                    >
+                      {stockError
+                        ? "—"
                         : stockLoading
-                          ? t("Loading…")
-                          : spanish
-                            ? "Existencias totales en todas las ubicaciones"
-                            : "Total stock across all locations"
-                    }
-                  >
-                    {stockError ? "—" : stockLoading ? "…" : totalStock(product)}
-                  </span>
-                </td>
-                <td>
-                  <div className="product-actions">
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      disabled={working}
-                      onClick={() => openEdit(product)}
-                      aria-label={`${t("Edit")} ${product.name}`}
-                    >
-                      <Pencil size={15} />
-                      {t("Edit")}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-danger"
-                      disabled={working}
-                      onClick={() => removeProduct(product)}
-                      aria-label={`${t("Delete")} ${product.name}`}
-                    >
-                      <Trash2 size={15} />
-                      {t("Delete")}
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            ))}
+                          ? "…"
+                          : totalStock(product)}
+                    </span>
+                  </td>
+                  <td>
+                    <div className="product-actions">
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        disabled={working}
+                        onClick={(event) => {
+                          openerRef.current = event.currentTarget;
+                          openEdit(product);
+                        }}
+                        aria-label={`${t("Edit")} ${product.name}`}
+                      >
+                        <Pencil size={15} />
+                        {t("Edit")}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-danger"
+                        disabled={working}
+                        onClick={() => removeProduct(product)}
+                        aria-label={`${t("Delete")} ${product.name}`}
+                      >
+                        <Trash2 size={15} />
+                        {t("Delete")}
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
 
-            {!loading && loadError === null && filteredProducts.length === 0 && (
-              <tr>
-                <td colSpan={6} className="products-empty">{t("No products found.")}</td>
-              </tr>
-            )}
+            {!loading &&
+              loadError === null &&
+              filteredProducts.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="products-empty">
+                    {t("No products found.")}
+                  </td>
+                </tr>
+              )}
 
             {!loading && loadError !== null && (
               <tr>
@@ -539,169 +644,198 @@ export default function ProductsPage() {
       </p>
 
       {editing && (
-        <div className="product-modal-backdrop">
-          <section
-            className="product-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="product-form-title"
-          >
-            <div className="product-modal-header">
-              <h3 id="product-form-title">
-                {editing.id === null ? t("Add Product") : t("Edit Product")}
-              </h3>
+        <dialog
+          ref={modalRef}
+          className="product-modal"
+          aria-labelledby="product-form-title"
+          onKeyDown={handleModalKey}
+          onCancel={(event) => {
+            event.preventDefault();
+            if (!working) setEditing(null);
+          }}
+        >
+          <div className="product-modal-header">
+            <h3 id="product-form-title">
+              {editing.id === null ? t("Add Product") : t("Edit Product")}
+            </h3>
+            <button
+              type="button"
+              className="product-icon-button"
+              disabled={working}
+              onClick={() => setEditing(null)}
+              aria-label={t("Close form")}
+            >
+              <X size={20} />
+            </button>
+          </div>
+
+          <form onSubmit={saveProduct}>
+            <div className="field">
+              <label htmlFor="product-name">{t("Product Name")}</label>
+              <input
+                id="product-name"
+                maxLength={150}
+                value={editing.name}
+                onChange={(event) =>
+                  setEditing({ ...editing, name: event.target.value })
+                }
+                disabled={working}
+                required
+              />
+            </div>
+
+            <div className="field">
+              <label htmlFor="product-category">{t("Category")}</label>
+              <input
+                id="product-category"
+                maxLength={100}
+                value={editing.category}
+                onChange={(event) =>
+                  setEditing({ ...editing, category: event.target.value })
+                }
+                disabled={working}
+                required
+              />
+            </div>
+
+            <div className="field">
+              <label htmlFor="product-price">{t("Base Price (S/)")}</label>
+              <input
+                id="product-price"
+                type="number"
+                min="0"
+                step="0.01"
+                value={editing.price}
+                onChange={(event) =>
+                  setEditing({
+                    ...editing,
+                    price: Number(event.target.value),
+                  })
+                }
+                disabled={working}
+                required
+              />
+            </div>
+
+            <div className="product-variant-heading">
+              <h4>{t("Variants")}</h4>
               <button
                 type="button"
-                className="product-icon-button"
-                disabled={working}
-                onClick={() => setEditing(null)}
-                aria-label={t("Close form")}
+                className="btn btn-secondary"
+                disabled={working || editing.variants.length >= 100}
+                onClick={() =>
+                  setEditing({
+                    ...editing,
+                    variants: [...editing.variants, { sku: "", name: "" }],
+                  })
+                }
               >
-                <X size={20} />
+                <Plus size={15} />
+                {t("Add Variant")}
               </button>
             </div>
 
-            <form onSubmit={saveProduct}>
-              <div className="field">
-                <label htmlFor="product-name">{t("Product Name")}</label>
-                <input
-                  id="product-name"
-                  maxLength={150}
-                  value={editing.name}
-                  onChange={event => setEditing({ ...editing, name: event.target.value })}
-                  disabled={working}
-                  required
-                />
-              </div>
-
-              <div className="field">
-                <label htmlFor="product-category">{t("Category")}</label>
-                <input
-                  id="product-category"
-                  maxLength={100}
-                  value={editing.category}
-                  onChange={event => setEditing({ ...editing, category: event.target.value })}
-                  disabled={working}
-                  required
-                />
-              </div>
-
-              <div className="field">
-                <label htmlFor="product-price">{t("Base Price (S/)")}</label>
-                <input
-                  id="product-price"
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={editing.price}
-                  onChange={event =>
-                    setEditing({ ...editing, price: Number(event.target.value) })
-                  }
-                  disabled={working}
-                  required
-                />
-              </div>
-
-              <div className="product-variant-heading">
-                <h4>{t("Variants")}</h4>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  disabled={working || editing.variants.length >= 100}
-                  onClick={() => setEditing({
-                    ...editing,
-                    variants: [...editing.variants, { sku: "", name: "" }],
-                  })}
-                >
-                  <Plus size={15} />
-                  {t("Add Variant")}
-                </button>
-              </div>
-
-              {editing.variants.map((variant, index) => (
-                <div className="product-variant-editor" key={index}>
-                  <div className="field">
-                    <label htmlFor={`variant-name-${index}`}>{t("Variant")}</label>
-                    <input
-                      id={`variant-name-${index}`}
-                      placeholder={t("e.g. 500 ml")}
-                      maxLength={100}
-                      value={variant.name}
-                      onChange={event => updateVariant(index, "name", event.target.value)}
-                      disabled={working}
-                      required
-                    />
-                  </div>
-
-                  <div className="field">
-                    <label htmlFor={`variant-sku-${index}`}>SKU</label>
-                    <input
-                      id={`variant-sku-${index}`}
-                      placeholder={t("e.g. BEV-COKE-500")}
-                      maxLength={64}
-                      value={variant.sku}
-                      onChange={event => updateVariant(index, "sku", event.target.value)}
-                      disabled={working}
-                      required
-                    />
-                  </div>
-
-                  {productsDemoMode && (
-                    <div className="field">
-                      <label htmlFor={`variant-barcode-${index}`}>
-                        {spanish ? "Código de barras" : "Barcode"}
-                      </label>
-                      <input
-                        id={`variant-barcode-${index}`}
-                        type="text"
-                        maxLength={64}
-                        value={variant.barcode ?? ""}
-                        onChange={event =>
-                          updateVariant(index, "barcode", event.target.value)
-                        }
-                        disabled={working}
-                      />
-                    </div>
-                  )}
-
-                  {editing.variants.length > 1 && (
-                    <button
-                      type="button"
-                      className="product-remove-variant"
-                      disabled={working}
-                      onClick={() => setEditing({
-                        ...editing,
-                        variants: editing.variants.filter((_, position) => position !== index),
-                      })}
-                    >
-                      {t("Remove variant")}
-                    </button>
-                  )}
+            {editing.variants.map((variant, index) => (
+              <div className="product-variant-editor" key={index}>
+                <div className="field">
+                  <label htmlFor={`variant-name-${index}`}>
+                    {t("Variant")}
+                  </label>
+                  <input
+                    id={`variant-name-${index}`}
+                    placeholder={t("e.g. 500 ml")}
+                    maxLength={100}
+                    value={variant.name}
+                    onChange={(event) =>
+                      updateVariant(index, "name", event.target.value)
+                    }
+                    disabled={working}
+                    required
+                  />
                 </div>
-              ))}
 
-              {formError && (
-                <p className="product-form-error" role="alert">{formError}</p>
-              )}
+                <div className="field">
+                  <label htmlFor={`variant-sku-${index}`}>SKU</label>
+                  <input
+                    id={`variant-sku-${index}`}
+                    placeholder={t("e.g. BEV-COKE-500")}
+                    maxLength={64}
+                    value={variant.sku}
+                    onChange={(event) =>
+                      updateVariant(index, "sku", event.target.value)
+                    }
+                    disabled={working}
+                    required
+                  />
+                </div>
 
-              <div className="product-form-actions">
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  disabled={working}
-                  onClick={() => setEditing(null)}
-                >
-                  {t("Cancel")}
-                </button>
-                <button type="submit" className="btn btn-primary" disabled={working}>
-                  {working
-                    ? spanish ? "Guardando…" : "Saving…"
-                    : t("Save Product")}
-                </button>
+                {productsDemoMode && (
+                  <div className="field">
+                    <label htmlFor={`variant-barcode-${index}`}>
+                      {spanish ? "Código de barras" : "Barcode"}
+                    </label>
+                    <input
+                      id={`variant-barcode-${index}`}
+                      type="text"
+                      maxLength={64}
+                      value={variant.barcode ?? ""}
+                      onChange={(event) =>
+                        updateVariant(index, "barcode", event.target.value)
+                      }
+                      disabled={working}
+                    />
+                  </div>
+                )}
+
+                {editing.variants.length > 1 && (
+                  <button
+                    type="button"
+                    className="product-remove-variant"
+                    disabled={working}
+                    onClick={() =>
+                      setEditing({
+                        ...editing,
+                        variants: editing.variants.filter(
+                          (_, position) => position !== index,
+                        ),
+                      })
+                    }
+                  >
+                    {t("Remove variant")}
+                  </button>
+                )}
               </div>
-            </form>
-          </section>
-        </div>
+            ))}
+
+            {formError && (
+              <p className="product-form-error" role="alert">
+                {formError}
+              </p>
+            )}
+
+            <div className="product-form-actions">
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={working}
+                onClick={() => setEditing(null)}
+              >
+                {t("Cancel")}
+              </button>
+              <button
+                type="submit"
+                className="btn btn-primary"
+                disabled={working}
+              >
+                {working
+                  ? spanish
+                    ? "Guardando…"
+                    : "Saving…"
+                  : t("Save Product")}
+              </button>
+            </div>
+          </form>
+        </dialog>
       )}
     </section>
   );
