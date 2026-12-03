@@ -19,7 +19,7 @@ const spanish: Record<string, string> = {
   'No inventory activity in this period.': 'No hay movimientos de inventario en este período.',
   'Movement types': 'Tipos de movimiento',
   'Stock Counts': 'Conteos de stock',
-  'Chart uses recorded demo operations; sales are not included.': 'El gráfico usa movimientos registrados de prueba; las ventas no están incluidas.',
+  'Demo sales appear as stock exits.': 'Las ventas demo se registran como salidas de stock.',
   // Chops frontend improvements (dashboard, operations, counts and losses)
   'Losses & Shrinkage': 'Mermas y pérdidas',
   'Physical Stock Count': 'Conteo físico',
