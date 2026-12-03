@@ -5,6 +5,7 @@ import { apiGet, apiRequest, demoMode } from "./client";
 export type ProductVariant = {
   sku: string;
   name: string;
+  barcode?: string;
 };
 
 /** Agrupa datos comerciales y variantes bajo un identificador de catálogo. */
