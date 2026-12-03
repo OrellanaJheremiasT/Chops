@@ -9,6 +9,7 @@ export type Language = "en" | "es"
 
 const spanish: Record<string, string> = {
   // Chops StackedBars: inventory activity by type and period.
+  'Exhibition Stock': 'Stock en exhibición',
   'Inventory activity chart': 'Gráfico de actividad de inventario',
   'Inventory activity': 'Actividad de inventario',
   'Units moved or adjusted in the selected period': 'Unidades movidas o ajustadas en el período seleccionado',
