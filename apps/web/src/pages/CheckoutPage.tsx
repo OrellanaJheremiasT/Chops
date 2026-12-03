@@ -1,5 +1,5 @@
-// Simulate checkout with stock local to the checkout screen and monetary calculations in integer cents.
-import { useMemo, useState } from "react";
+// La caja demo cobra en céntimos y consulta el inventario compartido de exhibición.
+import { useState } from "react";
 import type { FormEvent } from "react";
 import {
   Banknote,
@@ -14,7 +14,8 @@ import {
 } from "lucide-react";
 
 import { useLanguage } from "../i18n/languageHook";
-import { initialBalances, demoItems } from "../demo/catalog";
+import { useOperations } from "../demo/operationsHook";
+import type { CartLine } from "../demo/applySale";
 
 /** Distingue los medios de pago de la caja. */
 type PaymentMethod = "cash" | "card";
@@ -27,12 +28,6 @@ type CatalogItem = {
   variant: string;
   priceCents: number;
   exhibitionStock: number;
-};
-
-/** Identifica la variante y las unidades añadidas al carrito. */
-type CartItem = {
-  sku: string;
-  quantity: number;
 };
 
 /** Combina los datos del catálogo con las cantidades del carrito. */
@@ -60,16 +55,6 @@ type SaleReceipt = {
   changeCents: number;
 };
 
-// Demo stock represents the exhibition area of Main Store.
-const initialCatalog: CatalogItem[] = demoItems.map((item) => ({
-  sku: item.sku,
-  barcode: item.barcode,
-  name: item.name,
-  variant: item.variant,
-  priceCents: Math.round(item.price * 100),
-  exhibitionStock: initialBalances[item.sku].exhibition,
-}));
-
 /** Formatea el importe para su presentación en caja. */
 function formatMoney(cents: number) {
   return `S/ ${(cents / 100).toFixed(2)}`;
@@ -79,9 +64,14 @@ function formatMoney(cents: number) {
 export default function CheckoutPage() {
   const { t, language } = useLanguage();
 
-  const [catalog, setCatalog] = useState(initialCatalog);
+  const { items, balances, sell } = useOperations();
+  const catalog: CatalogItem[] = items.map(item => ({
+    ...item,
+    priceCents: Math.round(item.price * 100),
+    exhibitionStock: balances[item.sku]?.exhibition ?? 0,
+  }));
   const [search, setSearch] = useState("");
-  const [cart, setCart] = useState<CartItem[]>([]);
+  const [cart, setCart] = useState<CartLine[]>([]);
 
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cash");
 
@@ -91,22 +81,12 @@ export default function CheckoutPage() {
   const [sales, setSales] = useState<SaleReceipt[]>([]);
   const [lastReceipt, setLastReceipt] = useState<SaleReceipt | null>(null);
 
-  const filteredCatalog = useMemo(() => {
-    const query = search.trim().toLowerCase();
-
-    return catalog.filter((product) => {
-      const searchableText = [
-        product.name,
-        product.variant,
-        product.sku,
-        product.barcode,
-      ]
-        .join(" ")
-        .toLowerCase();
-
-      return searchableText.includes(query);
-    });
-  }, [catalog, search]);
+  const query = search.trim().toLowerCase();
+  const filteredCatalog = catalog.filter((product) => {
+    const searchableText = [product.name, product.variant, product.sku, product.barcode]
+      .join(" ").toLowerCase();
+    return searchableText.includes(query);
+  });
 
   const cartProducts: CartRow[] = cart.flatMap((entry) => {
     const product = catalog.find((item) => item.sku === entry.sku);
@@ -216,15 +196,6 @@ export default function CheckoutPage() {
       return;
     }
 
-    for (const entry of cart) {
-      const product = catalog.find((item) => item.sku === entry.sku);
-
-      if (!product || entry.quantity > product.exhibitionStock) {
-        setError("Not enough exhibition stock.");
-        return;
-      }
-    }
-
     const paidCents =
       paymentMethod === "cash"
         ? Math.round(Number(cashReceived) * 100)
@@ -248,29 +219,20 @@ export default function CheckoutPage() {
       quantity: item.quantity,
     }));
 
+    const sale = sell(cart);
+    if (typeof sale === "string") {
+      setError(sale);
+      return;
+    }
+
     const receipt: SaleReceipt = {
-      id: `CH-${String(sales.length + 1).padStart(4, "0")}`,
-      createdAt: new Date().toISOString(),
+      ...sale,
       method: paymentMethod,
       items: receiptItems,
       totalCents,
       paidCents,
       changeCents: Math.max(0, paidCents - totalCents),
     };
-
-    // Deduct only demo exhibition stock.
-    setCatalog((current) =>
-      current.map((product) => {
-        const sold = cart.find((entry) => entry.sku === product.sku);
-
-        if (!sold) return product;
-
-        return {
-          ...product,
-          exhibitionStock: product.exhibitionStock - sold.quantity,
-        };
-      }),
-    );
 
     setSales((current) => [receipt, ...current]);
     setLastReceipt(receipt);
