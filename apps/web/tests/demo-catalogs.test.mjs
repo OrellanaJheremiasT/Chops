@@ -22,7 +22,7 @@ test("Pages product and location clients keep demo writes within the local catal
     const received = [];
 
     const stop = catalog.watchItems(() => {
-      F;
+      ;
       received.push(catalog.getItems().map((item) => item.sku));
     });
 
