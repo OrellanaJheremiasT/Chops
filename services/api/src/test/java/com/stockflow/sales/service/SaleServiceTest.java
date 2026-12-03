@@ -36,6 +36,7 @@ class SaleServiceTest {
 
     /** Prepara datos y servicios independientes para cada prueba. */
     @BeforeEach
+    @SuppressWarnings("unused")
     void setUp() {
         products.create(new ProductRequest(
                 "Agua", "Bebidas", new BigDecimal("2.45"),
