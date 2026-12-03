@@ -1,6 +1,7 @@
 // Persist demo balances and history together under a versioned storage key so a reload restores a consistent snapshot.
 import {
   useState,
+  useRef,
   useEffect,
 } from "react";
 
@@ -9,6 +10,7 @@ import type { ReactNode } from "react";
 import { initialBalances as initial, demoItems } from "./catalog";
 import type { InventoryState, Item } from "./catalog";
 import { applyMovement, isStockArea, type DemoMovement } from "./applyMovement";
+import { applySale, type CartLine } from "./applySale";
 import { Context } from "./operationsHook";
 
 export type { Item };
@@ -54,6 +56,7 @@ export type OperationApi = {
   operations: Operation[];
   items: Item[];
   register: (input: DemoMovement) => string | null;
+  sell: (lines: readonly CartLine[]) => { id: string; createdAt: string } | string;
   reportLoss: (
     sku: string,
     area: Area,
@@ -167,22 +170,30 @@ export function OperationsProvider({
 }: {
   children: ReactNode;
 }) {
-  const [savedState] = useState(loadSavedState);
+  const [state, setState] = useState(loadSavedState);
+  const ledger = useRef(state);
+  const { balances, operations } = state;
+  const [firstId] = useState(() => state.operations.reduce((highest, op) => {
+    const match = /^MOV-(\d+)$/.exec(op.id);
+    return match ? Math.max(highest, Number(match[1])) : highest;
+  }, 0) + 1);
+  const nextId = useRef(firstId);
 
-  const [balances, setBalances] = useState<InventoryState>(
-    savedState.balances
-  );
+  /** Publica saldos e historial juntos y reserva los identificadores antes del siguiente render. */
+  function commit(updated: InventoryState, entries: Operation[]) {
+    const next = { balances: updated, operations: [...entries.toReversed(), ...ledger.current.operations] };
+    nextId.current += entries.length;
+    ledger.current = next;
+    setState(next);
+  }
 
-  const [operations, setOperations] = useState<Operation[]>(
-    savedState.operations
-  );
-
-  const [nextId, setNextId] = useState(() => {
-    return savedState.operations.reduce((highestId, operation) => {
-      const match = /^MOV-(\d+)$/.exec(operation.id);
-      return match ? Math.max(highestId, Number(match[1])) : highestId;
-    }, 0) + 1;
-  });
+  /** Devuelve la referencia del comprobante después de confirmar todas las salidas. */
+  function sell(lines: readonly CartLine[]) {
+    const sale = applySale(ledger.current.balances, lines, nextId.current, new Date().toISOString());
+    if (typeof sale === "string") return sale;
+    commit(sale.updated, sale.exits);
+    return { id: sale.id, createdAt: sale.createdAt };
+  }
 
   // Automatically save whenever stock or history changes.
   useEffect(() => {
@@ -217,7 +228,7 @@ export function OperationsProvider({
     counted?: number
   ) {
     const operation: Operation = {
-      id: `MOV-${String(nextId).padStart(4, "0")}`,
+      id: `MOV-${String(nextId.current).padStart(4, "0")}`,
       createdAt: new Date().toISOString(),
       kind,
       sku,
@@ -229,15 +240,13 @@ export function OperationsProvider({
       counted,
     };
 
-    setNextId((current) => current + 1);
-    setBalances(updated);
-    setOperations((current) => [operation, ...current]);
+    commit(updated, [operation]);
   }
 
   /** Registra el movimiento y actualiza los saldos demo. */
   function register(action: DemoMovement): string | null {
     // Validate the proposed balance change before recording it in history.
-    const result = applyMovement(balances, action);
+    const result = applyMovement(ledger.current.balances, action);
     if (typeof result === "string") return result;
 
     const { kind, sku, quantity } = action;
@@ -263,6 +272,7 @@ export function OperationsProvider({
     reason: LossReason,
     note: string
   ): string | null {
+    const { balances } = ledger.current;
     if (
       !balances[sku] ||
       !isStockArea(area) ||
@@ -301,6 +311,7 @@ export function OperationsProvider({
     counted: number,
     note: string
   ): string | null {
+    const { balances } = ledger.current;
     if (
       !balances[sku] ||
       !isStockArea(area) ||
@@ -337,7 +348,7 @@ export function OperationsProvider({
   }
 
   const api: OperationApi = {
-    balances, operations, items: demoItems, register, reportLoss, countStock,
+    balances, operations, items: demoItems, register, sell, reportLoss, countStock,
   };
 
   return (

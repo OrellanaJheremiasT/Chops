@@ -280,7 +280,7 @@ export default function StackedBars({ operations, days }: StackedBarsProps) {
       </div>
 
       <p className="chops-stacked-bars__note">
-        {t("Chart uses recorded demo operations; sales are not included.")}
+        {t("Demo sales appear as stock exits.")}
       </p>
     </section>
   );

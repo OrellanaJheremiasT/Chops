@@ -193,15 +193,11 @@ public class InventoryService {
 
         long fromBefore = fromKey == null
                 ? 0
-                : balances.getOrDefault(fromKey, 0L);
+                : availableStock(fromKey, quantity);
 
         long toBefore = toKey == null
                 ? 0
                 : balances.getOrDefault(toKey, 0L);
-
-        if (fromKey != null && fromBefore < quantity) {
-            throw conflict("Insufficient stock");
-        }
 
         if (toKey != null
                 && toBefore > Long.MAX_VALUE - quantity) {
@@ -235,22 +231,24 @@ public class InventoryService {
     }
 
     /** Comprueba que el SKU pueda salir de la ubicación activa en la cantidad solicitada. */
-    public synchronized void requireStock(
-        String sku,
-        long locationId,
-        long quantity) {
-    if (quantity <= 0) {
-        throw badRequest("Quantity must be positive");
+    public synchronized void requireStock(String sku, long locationId, long quantity) {
+        if (quantity <= 0) {
+            throw badRequest("Quantity must be positive");
+        }
+
+        requireSku(sku);
+        requireActive(locationId);
+        availableStock(new StockKey(sku, locationId), quantity);
     }
 
-    requireSku(sku);
-    requireActive(locationId);
-
-    long available = balances.getOrDefault(new StockKey(sku, locationId), 0L);
-    if (available < quantity) {
-        throw conflict("Insufficient stock");
+    /** Devuelve el saldo de origen si cubre la salida. El llamador conserva el bloqueo. */
+    private long availableStock(StockKey key, long quantity) {
+        long available = balances.getOrDefault(key, 0L);
+        if (available < quantity) {
+            throw conflict("Insufficient stock");
+        }
+        return available;
     }
-}
 
     /** Exige que el código corresponda a una variante del catálogo. */
     private void requireSku(String sku) {

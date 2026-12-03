@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildStockRows } from "../src/features/inventory/stockRows.ts";
+import { applySale } from "../src/demo/applySale.ts";
 import { applyMovement } from "../src/demo/applyMovement.ts";
 import { csvCell } from "../src/features/reports/exportFiles.ts";
 
@@ -50,4 +51,25 @@ test("demo transfers conserve stock and reject invalid amounts before either bal
   const full = { ABC: { exhibition: 6, warehouse: Number.MAX_SAFE_INTEGER } };
   assert.equal(applyMovement(full, transfer), "Stock quantity limit exceeded.");
   assert.equal(full.ABC.exhibition, 6);
+});
+
+test("checkout commits exhibition exits only for a fully stocked cart", () => {
+  const stock = { A: { exhibition: 5, warehouse: 15 }, B: { exhibition: 1, warehouse: 7 } };
+  const before = structuredClone(stock);
+  const time = "2026-12-02T12:00:00Z";
+  for (const lines of [
+    [{ sku: "A", quantity: 6 }],
+    [{ sku: "A", quantity: 3 }, { sku: "B", quantity: 2 }],
+    [{ sku: "A", quantity: 3 }, { sku: "A", quantity: 3 }],
+  ]) {
+    assert.equal(applySale(stock, lines, 5, time), "Insufficient stock at the source location.");
+    assert.deepEqual(stock, before);
+  }
+  const sale = applySale(stock, [{ sku: "A", quantity: 3 }, { sku: "B", quantity: 1 }], 5, time);
+  assert.deepEqual(sale.updated, { A: { exhibition: 2, warehouse: 15 }, B: { exhibition: 0, warehouse: 7 } });
+  assert.deepEqual(sale.exits, [
+    { id: "MOV-0005", sku: "A", quantity: 3, kind: "out", from: "exhibition", to: null, reason: sale.id, createdAt: time },
+    { id: "MOV-0006", sku: "B", quantity: 1, kind: "out", from: "exhibition", to: null, reason: sale.id, createdAt: time },
+  ]);
+  assert.deepEqual(stock, before);
 });
