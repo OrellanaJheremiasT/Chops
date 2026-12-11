@@ -18,3 +18,12 @@ test("caja descuenta solo la exhibición elegida y rechaza el carrito completo s
   assert.equal(ok.draft.operations[0].reason, ok.id);
   assert.equal(ok.draft.operations[0].unitCents, 125);
 });
+
+test("una venta que excede la precisión en céntimos conserva todo el inventario", () => {
+  const qty = Number.MAX_SAFE_INTEGER;
+  const start = { version: 2, balances: { A: { 1: qty } }, operations: [] };
+  const result = physicalSale(start, [{ sku: "A", quantity: qty }], 1,
+    [{ id: 1, type: "exhibition", active: true }], [{ sku: "A", price: 0.02 }], 1, "2026-12-11");
+  assert.match(result, /amount exceeds/);
+  assert.deepEqual(start, { version: 2, balances: { A: { 1: qty } }, operations: [] });
+});
