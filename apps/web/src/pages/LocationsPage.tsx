@@ -47,6 +47,9 @@ type Tab = "branches" | "locations";
 /** Convierte el fallo de la operación en un mensaje visible. */
 function describeError(error: unknown, spanish: boolean): string {
   if (error instanceof ApiError) {
+    if (error.status === 409 && error.message === "Cannot deactivate a location with stock") {
+      return spanish ? "Traslada las existencias antes de desactivar la ubicación." : error.message;
+    }
     if (error.status === 409 && error.message === "Location has stock or movement history") {
       return spanish ? "La ubicación tiene existencias o movimientos registrados." : error.message;
     }
