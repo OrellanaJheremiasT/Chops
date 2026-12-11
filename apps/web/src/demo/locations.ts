@@ -1,5 +1,11 @@
-// Branch and location changes share one in-memory catalog so branch defaults and location requirements can be checked together.
-import type { Branch, BranchInput, LocationType, StorageLocation, LocationInput } from "../api/locations";
+import { locationInUse } from "./stockLedger";
+import type {
+  Branch,
+  BranchInput,
+  LocationInput,
+  LocationType,
+  StorageLocation,
+} from "../api/locations";
 import { ApiError } from "../api/client";
 import { readStorage, writeStorage } from "../utils/safeStorage";
 
@@ -144,23 +150,15 @@ function assertBranchName(name: string, exceptId = 0) {
   }
 }
 
-/** Valida el nombre, el tipo y la sucursal de la ubicación demo. */
-function checkLocation(
-  location: StorageLocation,
-  exceptId = 0
-) {
+/** Valida el tipo, la sucursal y la unicidad del nombre dentro de esa sucursal. */
+function checkLocation(location: StorageLocation, exceptId = 0) {
   if (location.type === "exhibition" && location.branchId === null) {
-    throw new ApiError(
-      400,
-      "Exhibition must belong to a branch"
-    );
+    throw new ApiError(400, "Exhibition must belong to a branch");
   }
 
   if (
     location.branchId !== null &&
-    !demoBranches.some(
-      (branch) => branch.id === location.branchId
-    )
+    !demoBranches.some((branch) => branch.id === location.branchId)
   ) {
     throw new ApiError(404, "Branch not found");
   }
@@ -173,21 +171,17 @@ function checkLocation(
         item.name.toLowerCase() === location.name.toLowerCase()
     )
   ) {
-    throw new ApiError(
-      409,
-      "Location name already exists in this branch"
-    );
+    throw new ApiError(409, "Location name already exists in this branch");
   }
 }
 
-/** Verifica que la sucursal conserve exhibición y almacén activos. */
+/** Verifica que la sucursal conserve exhibición y almacén activos tras el cambio. */
 function requireBranchAreas(
   branchId: number | null,
   candidate: StorageLocation[]
 ) {
   if (branchId === null) return;
 
-  /** Busca un área activa del tipo indicado en la sucursal. */
   const hasType = (type: LocationType) =>
     candidate.some(
       (location) =>
@@ -204,16 +198,13 @@ function requireBranchAreas(
   }
 }
 
-
-/** Obtiene las sucursales registradas. */
+/** Devuelve una copia de las sucursales registradas. */
 export function listBranches(): Branch[] {
   return structuredClone(demoBranches);
 }
 
-/** Registra una sucursal con sus áreas iniciales. */
-export function createBranch(
-  input: BranchInput
-): Branch {
+/** Registra una sucursal junto con sus dos áreas iniciales. */
+export function createBranch(input: BranchInput): Branch {
   const name = input.name.trim();
   assertBranchName(name);
 
@@ -224,7 +215,6 @@ export function createBranch(
   };
 
   demoBranches.push(branch);
-
   demoLocations.push(
     {
       id: nextLocationId++,
@@ -244,17 +234,13 @@ export function createBranch(
     }
   );
 
+  saveLocations();
   return structuredClone(branch);
 }
 
 /** Aplica los cambios de nombre, dirección o actividad de la sucursal. */
-export function updateBranch(
-  id: number,
-  input: BranchInput
-): Branch {
-  const index = demoBranches.findIndex(
-    (branch) => branch.id === id
-  );
+export function updateBranch(id: number, input: BranchInput): Branch {
+  const index = demoBranches.findIndex((branch) => branch.id === id);
 
   if (index === -1) {
     throw new ApiError(404, "Branch not found");
@@ -270,35 +256,33 @@ export function updateBranch(
   };
 
   demoBranches[index] = updated;
+  saveLocations();
   return structuredClone(updated);
 }
 
 /** Elimina la sucursal y sus ubicaciones asociadas. */
 export function deleteBranch(id: number): void {
-  const index = demoBranches.findIndex(
-    (branch) => branch.id === id
-  );
+  const index = demoBranches.findIndex((branch) => branch.id === id);
 
   if (index === -1) {
     throw new ApiError(404, "Branch not found");
   }
 
+  if (demoLocations.some(loc => loc.branchId === id && locationInUse(loc.id))) {
+    throw new ApiError(409, "Location has stock or movement history");
+  }
   demoBranches.splice(index, 1);
-
-  demoLocations = demoLocations.filter(
-    (location) => location.branchId !== id
-  );
+  demoLocations = demoLocations.filter((location) => location.branchId !== id);
+  saveLocations();
 }
 
-/** Obtiene las ubicaciones registradas. */
+/** Devuelve una copia de las ubicaciones registradas. */
 export function listLocations(): StorageLocation[] {
   return structuredClone(demoLocations);
 }
 
 /** Registra un área de almacenamiento o exhibición. */
-export function createLocation(
-  input: LocationInput
-): StorageLocation {
+export function createLocation(input: LocationInput): StorageLocation {
   const created: StorageLocation = {
     ...input,
     id: nextLocationId,
@@ -309,18 +293,16 @@ export function createLocation(
 
   demoLocations.push(created);
   nextLocationId++;
-
+  saveLocations();
   return structuredClone(created);
 }
 
-/** Aplica los cambios de la ubicación indicada. */
+/** Comprueba las áreas de ambas sucursales cuando una ubicación cambia de sede. */
 export function updateLocation(
   id: number,
   input: LocationInput
 ): StorageLocation {
-  const previous = demoLocations.find(
-    (item) => item.id === id
-  );
+  const previous = demoLocations.find((item) => item.id === id);
 
   if (!previous) {
     throw new ApiError(404, "Location not found");
@@ -332,6 +314,9 @@ export function updateLocation(
     name: input.name.trim(),
   };
 
+  if ((updated.type !== previous.type || updated.branchId !== previous.branchId) && locationInUse(id)) {
+    throw new ApiError(409, "Location has stock or movement history");
+  }
   checkLocation(updated, id);
 
   const candidate = demoLocations.map((item) =>
@@ -342,27 +327,33 @@ export function updateLocation(
   requireBranchAreas(updated.branchId, candidate);
 
   demoLocations = candidate;
-
+  saveLocations();
   return structuredClone(updated);
 }
 
-/** Elimina la ubicación identificada. */
-export function deleteLocation(
-  id: number
-): void {
-  const previous = demoLocations.find(
-    (location) => location.id === id
-  );
+/** Elimina la ubicación si su sucursal conserva las áreas activas requeridas. */
+export function deleteLocation(id: number): void {
+  const previous = demoLocations.find((location) => location.id === id);
 
   if (!previous) {
     throw new ApiError(404, "Location not found");
   }
 
-  const candidate = demoLocations.filter(
-    (location) => location.id !== id
-  );
-
+  if (locationInUse(id)) throw new ApiError(409, "Location has stock or movement history");
+  const candidate = demoLocations.filter((location) => location.id !== id);
   requireBranchAreas(previous.branchId, candidate);
 
   demoLocations = candidate;
+  saveLocations();
+}
+export function activeLocations() {
+  return listLocations().filter(loc => loc.active && (loc.branchId === null ||
+    demoBranches.some(branch => branch.id === loc.branchId && branch.active)));
+}
+
+export function locationOptions() {
+  return activeLocations().map(loc => ({
+    value: String(loc.id),
+    label: [demoBranches.find(b => b.id === loc.branchId)?.name, loc.name].filter(Boolean).join(" · "),
+  }));
 }
