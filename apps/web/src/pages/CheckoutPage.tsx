@@ -1,8 +1,8 @@
+import { useSubmission } from "../components/useSubmission";
 import { findItems } from "../demo/operationsHelpers";
 import { activeLocations, locationOptions } from "../demo/locations";
 // La caja demo cobra en céntimos y consulta el inventario compartido de exhibición.
 import { useState } from "react";
-import type { FormEvent } from "react";
 import {
   Banknote,
   CheckCircle2,
@@ -188,8 +188,7 @@ export default function CheckoutPage() {
   }
 
   /** Valida el cobro y genera el comprobante de la venta demo. */
-  function completeSale(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  const { pending, submit } = useSubmission(async () => {
 
     if (cart.length === 0) {
       setError("Add at least one product to the cart.");
@@ -204,7 +203,7 @@ export default function CheckoutPage() {
     if (
       paymentMethod === "cash" &&
       (cashReceived.trim() === "" ||
-        !Number.isFinite(paidCents) ||
+        !Number.isSafeInteger(paidCents) ||
         paidCents < totalCents)
     ) {
       setError("Received amount must cover the total.");
@@ -219,7 +218,7 @@ export default function CheckoutPage() {
       quantity: item.quantity,
     }));
 
-    const sale = sell(cart, Number(locationId));
+    const sale = await sell(cart, Number(locationId), new Map(receiptItems.map(item => [item.sku, item.priceCents])));
     if (typeof sale === "string") {
       setError(sale);
       return;
@@ -241,10 +240,10 @@ export default function CheckoutPage() {
     setCashReceived("");
     setPaymentMethod("cash");
     setError("");
-  }
+  });
 
   return (
-    <section className="checkout-page">
+    <section className="checkout-page" inert={pending} aria-busy={pending}>
       <div className="page-title">
         <div>
           <h2>{t("Sales")}</h2>
@@ -413,7 +412,7 @@ export default function CheckoutPage() {
             )}
           </div>
 
-          <form className="checkout-payment" onSubmit={completeSale}>
+          <form className="checkout-payment" onSubmit={submit}>
             <div className="checkout-total">
               <span>{t("Total")}</span>
               <strong>{formatMoney(totalCents)}</strong>
