@@ -2,7 +2,6 @@ import { initialBalances as initial, type InventoryState } from "./catalog";
 import { isStockArea } from "./applyMovement";
 import type { Operation } from "./OperationsContext";
 import { migrateStock, type LocatedStock } from "./migrateStock";
-import { readStorage, writeStorage } from "../utils/safeStorage";
 
 const key = "chops-operations-demo-v1";
 
@@ -80,8 +79,7 @@ function validId(value: unknown): boolean {
 }
 
 /** El mismo registro conserva los datos v1 hasta confirmar la primera escritura v2. */
-function load(): LocatedStock {
-  const raw = readStorage(key);
+function decode(raw: string | null): LocatedStock {
   if (raw === null) return migrateStock({ balances: structuredClone(initial), operations: [] });
   const data: unknown = JSON.parse(raw);
   if (data && typeof data === "object" && "balances" in data && "operations" in data &&
@@ -103,13 +101,68 @@ function load(): LocatedStock {
 }
 
 let current: LocatedStock | undefined;
-export function stock(): LocatedStock {
-  return current ??= load();
+let lastRaw: string | null | undefined;
+const listeners = new Set<() => void>();
+
+function snapshot(raw: string | null): LocatedStock {
+  if (!current || lastRaw !== raw) {
+    current = decode(raw);
+    lastRaw = raw;
+  }
+  return current;
 }
 
-export function persist(next: LocatedStock) {
-  writeStorage(key, JSON.stringify(next));
-  current = next;
+export function stock(): LocatedStock {
+  let raw: string | null;
+  try {
+    raw = localStorage.getItem(key);
+  } catch {
+    // Una lectura bloqueada no borra la última vista confirmada de la pestaña.
+    return current ?? snapshot(null);
+  }
+  return snapshot(raw);
+}
+
+export function watchStock(listener: () => void) {
+  listeners.add(listener);
+  function onStorage(event: StorageEvent) {
+    if (event.key === key || event.key === null) listener();
+  }
+  window.addEventListener("storage", onStorage);
+  return () => {
+    listeners.delete(listener);
+    window.removeEventListener("storage", onStorage);
+  };
+}
+
+/** El bloqueo abarca lectura, validación, asignación de ID y escritura en el mismo origen. */
+export function withStockLock<T>(action: () => T): Promise<T> {
+  return navigator.locks.request(key, async () => action());
+}
+
+export async function transact<T>(
+  prepare: (ledger: LocatedStock) => { next: LocatedStock; result: T } | string,
+): Promise<T | string> {
+  if (!navigator.locks) return "Secure browser storage is required to record operations.";
+  try {
+    return await withStockLock(() => {
+      const before = snapshot(localStorage.getItem(key));
+      const prepared = prepare(before);
+      if (typeof prepared === "string") return prepared;
+      const raw = JSON.stringify(prepared.next);
+      localStorage.setItem(key, raw);
+      lastRaw = raw;
+      current = prepared.next;
+      for (const listener of listeners) queueMicrotask(listener);
+      return prepared.result;
+    });
+  } catch {
+    return "Unable to save the operation. Check browser storage and try again.";
+  }
+}
+
+export function hasStockAt(id: number) {
+  return Object.values(stock().balances).some(row => (row[id] ?? 0) > 0);
 }
 
 export function locationInUse(id: number) {
