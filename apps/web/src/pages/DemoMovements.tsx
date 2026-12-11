@@ -1,7 +1,7 @@
+import { useSubmission } from "../components/useSubmission";
 import { locationOptions, listLocations } from "../demo/locations";
 // Route demo movements through the shared operations ledger so balances and history update together.
 import { useMemo, useState } from "react";
-import type { FormEvent } from "react";
 import {
   ArrowLeftRight,
   ArrowDownToLine,
@@ -12,7 +12,7 @@ import {
 import { useLanguage } from "../i18n/languageHook";
 import ChopsSelect from "../components/ChopsSelect";
 import { useOperations } from "../demo/operationsHook";
-import { itemLabel, matchesItem } from "../demo/operationsHelpers";
+import { itemLabel, findItems } from "../demo/operationsHelpers";
 import "../styles/stock-movements.css";
 
 /** Distingue la entrada, salida y transferencia de unidades. */
@@ -32,7 +32,7 @@ export default function DemoMovements() {
   const [success, setSuccess] = useState("");
   const [historySearch, setHistorySearch] = useState("");
   const candidates = useMemo(
-    () => items.filter((i) => matchesItem(i, search)).slice(0, 40),
+    () => findItems(items, search).slice(0, 40),
     [items, search],
   );
   const selected = items.find((i) => i.sku === sku);
@@ -57,11 +57,10 @@ export default function DemoMovements() {
     return text.includes(historySearch.toLowerCase());
   });
   /** Valida y registra el movimiento en el inventario demo. */
-  function submit(e: FormEvent) {
-    e.preventDefault();
+  const { pending, submit } = useSubmission(async () => {
     setError("");
     setSuccess("");
-    const err = register({
+    const err = await register({
       kind,
       sku,
       quantity: Number(quantity),
@@ -76,7 +75,7 @@ export default function DemoMovements() {
     setSuccess(t("Movement registered successfully."));
     setQuantity("");
     setNote("");
-  }
+  });
   return (
     <section className="ops-page">
       <header className="ops-heading">
@@ -121,7 +120,7 @@ export default function DemoMovements() {
         </article>
       </div>
       <div className="ops-columns">
-        <form className="ops-panel ops-form" onSubmit={submit}>
+        <form className="ops-panel ops-form" onSubmit={submit} inert={pending} aria-busy={pending}>
           <h3>{t("Register Movement")}</h3>
           <label>{t("Movement Type")}</label>
           <div className="ops-segment">
