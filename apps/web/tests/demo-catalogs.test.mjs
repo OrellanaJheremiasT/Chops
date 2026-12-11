@@ -1,13 +1,15 @@
+import { browserStorage } from "./browser-storage.mjs";
 // Run the catalog clients with Pages settings to check demo CRUD through the same entry points the pages call.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createServer } from "vite";
 
-test("Pages product and location clients keep demo writes within the local catalogs", async () => {
+test("Pages product and location clients keep demo writes within the local catalogs", async t => {
+  browserStorage(t);
   const vite = await createServer({
     configFile: false,
     logLevel: "error",
-    server: { middlewareMode: true, hmr: false },
+    server: { middlewareMode: true, hmr: false, ws: false },
     define: {
       "import.meta.env.PROD": "true",
       "import.meta.env.VITE_API_URL": '""',
