@@ -13,12 +13,17 @@ export function physicalSale(stock: LocatedStock, lines: readonly CartLine[], lo
   const prices = new Map(items.map(item => [item.sku, Math.round(item.price * 100)]));
   const skus = new Set(prices.keys());
   let draft = stock;
+  let totalCents = 0;
   for (const [index, line] of lines.entries()) {
     const next = move(draft, { ...line, kind: "out", from: locationId, reason: id }, locations, skus,
       createdAt, "MOV-" + String(first + index).padStart(4, "0"));
     if (typeof next === "string") return next;
+    const price = prices.get(line.sku);
+    if (price === undefined) return "Choose a product and a positive whole quantity.";
+    totalCents += price * line.quantity;
+    if (!Number.isSafeInteger(totalCents)) return "Sale amount exceeds the supported limit.";
     const [exit, ...rest] = next.operations;
-    draft = { ...next, operations: [{ ...exit, receiptId: id, unitCents: prices.get(line.sku) }, ...rest] };
+    draft = { ...next, operations: [{ ...exit, receiptId: id, unitCents: price }, ...rest] };
   }
   return { draft, id, createdAt };
 }
