@@ -81,6 +81,7 @@ export function buildStockRows(
         name: product.name,
         variant: variant.name,
         category: product.category,
+        ...(variant.barcode ? { barcode: variant.barcode } : {}),
         exhibition: stock?.exhibition ?? 0,
         warehouse: stock?.warehouse ?? 0,
       };
