@@ -8,6 +8,8 @@ import { LanguageContext } from "./languageHook"
 export type Language = "en" | "es"
 
 const spanish: Record<string, string> = {
+  'Use Remove to delete this line.': 'Usa Quitar para eliminar esta línea.',
+  'Demo operations are saved in this browser.': 'Las operaciones demo se guardan en este navegador.',
   // Chops StackedBars: inventory activity by type and period.
   'Exhibition Stock': 'Stock en exhibición',
   'Inventory activity chart': 'Gráfico de actividad de inventario',
