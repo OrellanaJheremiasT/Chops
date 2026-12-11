@@ -1,3 +1,4 @@
+import { lowStockThreshold } from "../features/inventory/lowStock";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
 import { Pencil, Plus, RefreshCcw, Search, Trash2, X } from "lucide-react";
@@ -196,6 +197,7 @@ export default function ProductsPage() {
     return () => controller.abort();
   }, [version]);
 
+  const threshold = lowStockThreshold();
   const query = search.trim().toLowerCase();
   const categories = [...new Set(products.map(p => p.category))].sort();
   const scoped = products.filter(p => !category || p.category === category);
@@ -550,7 +552,10 @@ export default function ProductsPage() {
 
             {!loading &&
               loadError === null &&
-              filteredProducts.map((product) => (
+              filteredProducts.map((product) => {
+                const units = totalStock(product);
+                const availability = units === 0 ? "Out of Stock" : units <= threshold ? "Low Stock" : "In Stock";
+                return (
                 <tr key={product.id}>
                   <td>
                     <strong>{product.name}</strong>
@@ -558,7 +563,7 @@ export default function ProductsPage() {
                   <td>{product.category}</td>
                   <td>
                     <div className="product-variants">
-                      {product.variants.map((variant) => (
+                      {product.variants.filter(v => !exact || v.sku.toLowerCase() === query || v.barcode?.toLowerCase() === query).map((variant) => (
                         <span key={variant.sku}>
                           {variant.name}: <code>{variant.sku}</code>
                           {productsDemoMode && variant.barcode && (
@@ -591,8 +596,11 @@ export default function ProductsPage() {
                         ? "—"
                         : stockLoading
                           ? "…"
-                          : totalStock(product)}
+                          : units}
                     </span>
+                    {!stockLoading && !stockError && (
+                      <small> · {t(availability)}</small>
+                    )}
                   </td>
                   <td>
                     <div className="product-actions">
@@ -622,7 +630,8 @@ export default function ProductsPage() {
                     </div>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
 
             {!loading &&
               loadError === null &&
