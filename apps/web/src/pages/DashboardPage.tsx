@@ -1,4 +1,7 @@
-// Summarize demo inventory activity alongside illustrative sales metrics. These figures do not come from the live API.
+import { Link } from "react-router-dom";
+import { lowStockThreshold, thresholdKey } from "../features/inventory/lowStock";
+import { listBranches, listLocations } from "../demo/locations";
+import { readStorage, writeStorage } from "../utils/safeStorage";
 import { useState } from "react";
 import {
   Wallet,
@@ -13,26 +16,35 @@ import ChopsSelect from "../components/ChopsSelect";
 import StackedBars from "../components/StackedBars";
 import { useOperations } from "../demo/operationsHook";
 import "../styles/dashboard-enhancements.css";
-const sampleSales = [750, 920, 850, 1100, 1430, 1750, 1200];
-const sampleSellers = [
-  { sku: "BEV-COKE-500", qty: 57 },
-  { sku: "SNK-CHIPS-45", qty: 41 },
-  { sku: "DAI-MILK-1L", qty: 25 },
-];
+const indicators = ["Sales","Transactions","Total units","Low-stock SKUs","Reported loss units","Unexplained shortages","Confirmed theft units","Operations logged"];
+const prefsKey = "chops-dashboard-kpis-v1";
+
+function loadIndicators(): string[] {
+  try {
+    const saved: unknown = JSON.parse(readStorage(prefsKey) ?? "null");
+    if (Array.isArray(saved)) return indicators.filter(k => saved.includes(k));
+  } catch { /* Las preferencias inválidas recuperan la vista inicial. */ }
+  return indicators;
+}
+
 /** Presenta los indicadores de inventario y actividad de la tienda. */
 export default function DashboardPage() {
-  const { t } = useLanguage();
-  const { items, balances, operations } = useOperations();
+  const { t, language } = useLanguage();
+  const { items, physical, operations: history } = useOperations();
   const [range, setRange] = useState("7");
-  const [branch, setBranch] = useState("main");
-  const totalUnits = items.reduce(
-    (s, i) => s + balances[i.sku].exhibition + balances[i.sku].warehouse,
-    0,
-  );
-  const low = items.filter((i) => {
-    const sum = balances[i.sku].exhibition + balances[i.sku].warehouse;
-    return sum > 0 && sum <= 5;
-  }).length;
+  const [branch, setBranch] = useState("all");
+  const [threshold, setThreshold] = useState(lowStockThreshold);
+  const [visible, setVisible] = useState(loadIndicators);
+  const locations = listLocations().filter(loc => branch === "all" || String(loc.branchId) === branch);
+  const ids = new Set(locations.map(loc => loc.id));
+  const since = new Date();
+  since.setHours(0, 0, 0, 0);
+  since.setDate(since.getDate() - Number(range) + 1);
+  const operations = history.filter(op => new Date(op.createdAt) >= since &&
+    (ids.has(op.fromLocationId ?? -1) || ids.has(op.toLocationId ?? -1)));
+  const totals = items.map(item => locations.reduce((sum, loc) => sum + (physical[item.sku]?.[loc.id] ?? 0), 0));
+  const totalUnits = totals.reduce((sum, qty) => sum + qty, 0);
+  const low = totals.filter(qty => qty > 0 && qty <= threshold).length;
   const loss = operations.filter((o) => o.kind === "loss");
   const unexplained = operations.filter(
     (o) => o.kind === "count" && (o.counted ?? 0) < (o.previous ?? 0),
@@ -50,7 +62,20 @@ export default function DashboardPage() {
         .reduce((sum, o) => sum + o.quantity, 0),
     }))
     .sort((a, b) => b.qty - a.qty);
-  const maxSale = Math.max(...sampleSales);
+  const sales = operations.filter(op => op.kind === "out" && (op.receiptId === undefined ? /^CH-\d+$/.test(op.reason) : Boolean(op.receiptId)));
+  const receipts = new Set(sales.map(op => op.reason));
+  const revenue = sales.reduce((sum, op) => sum + (op.unitCents ?? 0) * op.quantity, 0);
+  const missingPrice = sales.some(op => op.unitCents === undefined);
+  const ranked = items.map(item => ({
+    item, qty: sales.filter(op => op.sku === item.sku).reduce((sum, op) => sum + op.quantity, 0),
+  })).sort((a, b) => b.qty - a.qty);
+  const days = Array.from({ length: Number(range) }, (_, index) => {
+    const date = new Date(since);
+    date.setDate(date.getDate() + index);
+    return { date, units: sales.filter(op => new Date(op.createdAt).toDateString() === date.toDateString())
+      .reduce((sum, op) => sum + op.quantity, 0) };
+  });
+  const peak = Math.max(1, ...days.map(day => day.units));
   return (
     <section className="dashboard-page dashboard-v2">
       <div className="page-title">
@@ -80,103 +105,97 @@ export default function DashboardPage() {
             id="dash-branch"
             ariaLabel={t("Branch")}
             value={branch}
-            options={[{ value: "main", label: "Main Store" }]}
+            options={[{ value: "all", label: t("All branches") }, ...listBranches().map(b => ({ value: String(b.id), label: b.name }))]}
             onChange={setBranch}
           />
         </div>
       </div>
+      <div className="dash-filter">
+        <label htmlFor="dash-low">{language === "es" ? "Umbral de stock bajo" : "Low-stock threshold"}</label>
+        <input id="dash-low" type="number" min="1" step="1" value={threshold} onChange={e => {
+          const n = e.target.valueAsNumber;
+          if (Number.isSafeInteger(n) && n > 0) {
+            setThreshold(n);
+            writeStorage(thresholdKey, String(n));
+          }
+        }} />
+        <Link to="/inventory">{t("Inventory")} · {t("Out of Stock")}: {totals.filter(n => n === 0).length}</Link>
+      </div>
+      <details>
+        <summary>{language === "es" ? "Elegir indicadores" : "Choose indicators"}</summary>
+        {indicators.map(key => <label key={key} style={{ display: "block" }}>
+          <input type="checkbox" checked={visible.includes(key)} onChange={e => {
+            const next = e.target.checked ? [...visible, key] : visible.filter(k => k !== key);
+            setVisible(next);
+            writeStorage(prefsKey, JSON.stringify(next));
+          }} /> {t(key)}
+        </label>)}
+      </details>
       <div className="dash-kpis">
-        <article className="stat">
+        {visible.includes("Sales") && <article className="stat">
           <Wallet className="stat-icon" size={18} />
           <div className="stat-label">
-            {t("Sales")} ({t("Sample")})
+            {t("Sales")}
           </div>
           <div className="stat-value">
-            S/ {range === "7" ? "8,000.00" : "34,800.00"}
+            {missingPrice ? "—" : "S/ " + (revenue / 100).toFixed(2)}
           </div>
-        </article>
-        <article className="stat">
+        </article>}
+        {visible.includes("Transactions") && <article className="stat">
           <ReceiptText className="stat-icon" size={18} />
           <div className="stat-label">
-            {t("Transactions")} ({t("Sample")})
+            {t("Transactions")}
           </div>
-          <div className="stat-value">{range === "7" ? 124 : 508}</div>
-        </article>
-        <article className="stat">
+          <div className="stat-value">{receipts.size}</div>
+        </article>}
+        {visible.includes("Total units") && <article className="stat">
           <Package className="stat-icon" size={18} />
           <div className="stat-label">{t("Total units")}</div>
           <div className="stat-value">{totalUnits}</div>
-        </article>
-        <article className="stat">
+        </article>}
+        {visible.includes("Low-stock SKUs") && <article className="stat">
           <TriangleAlert className="stat-icon" size={18} />
           <div className="stat-label">{t("Low-stock SKUs")}</div>
           <div className="stat-value">{low}</div>
-        </article>
-        <article className="stat">
+        </article>}
+        {visible.includes("Reported loss units") && <article className="stat">
           <TrendingDown className="stat-icon" size={18} />
           <div className="stat-label">{t("Reported loss units")}</div>
           <div className="stat-value">{lossUnits}</div>
-        </article>
-        <article className="stat">
+        </article>}
+        {visible.includes("Unexplained shortages") && <article className="stat">
           <TriangleAlert className="stat-icon" size={18} />
           <div className="stat-label">{t("Unexplained shortages")}</div>
           <div className="stat-value">{shrinkUnits}</div>
-        </article>
-        <article className="stat">
+        </article>}
+        {visible.includes("Confirmed theft units") && <article className="stat">
           <TriangleAlert className="stat-icon" size={18} />
           <div className="stat-label">{t("Confirmed theft units")}</div>
           <div className="stat-value">{theft}</div>
-        </article>
-        <article className="stat">
+        </article>}
+        {visible.includes("Operations logged") && <article className="stat">
           <BarChart3 className="stat-icon" size={18} />
           <div className="stat-label">{t("Operations logged")}</div>
           <div className="stat-value">{operations.length}</div>
-        </article>
+        </article>}
       </div>
       <StackedBars operations={operations} days={Number(range)} />
       <div className="dash-panels">
         <section className="dash-panel">
-          <h3>
-            {t("Sales trend")} <small>({t("Sample")})</small>
-          </h3>
-          <div className="dash-bars">
-            {sampleSales.map((sale, index) => (
-              <div className="dash-bar-col" key={index}>
-                <span>S/ {sale}</span>
-                <div
-                  style={{ height: `${Math.round((sale / maxSale) * 150)}px` }}
-                />
-                <small>
-                  {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][index]}
-                </small>
-              </div>
-            ))}
+          <h3>{t("Sales trend")} · {t("Units")}</h3>
+          <div className="dash-bars" style={{ overflowX: "auto" }}>
+            {days.map(({ date, units }) => <div className="dash-bar-col" key={date.getTime()}>
+              <span>{units}</span><div style={{ height: Math.round(units / peak * 150) }} />
+              <small>{date.toLocaleDateString(language === "es" ? "es-PE" : "en-US", { day: "numeric", month: "numeric" })}</small>
+            </div>)}
           </div>
-          <p className="ops-footnote">
-            {t("Illustrative sales: not connected to Checkout yet.")}
-          </p>
         </section>
         <section className="dash-panel">
-          <h3>
-            {t("Best Sellers")} <small>({t("Sample")})</small>
-          </h3>
-          {sampleSellers.map(({ sku, qty }, index) => (
-            <div className="dash-ranking" key={sku}>
-              <span>
-                {index + 1}. {items.find((i) => i.sku === sku)?.name}
-              </span>
-              <strong>
-                {qty} {t("Units")}
-              </strong>
-            </div>
-          ))}
-          <h3 className="dash-subhead">
-            {t("Least Sold")} <small>({t("Sample")})</small>
-          </h3>
-          <div className="dash-ranking">
-            <span>Whole Milk 1 L</span>
-            <strong>3 {t("Units")}</strong>
-          </div>
+          {[{ title: "Best Sellers", rows: ranked.filter(r => r.qty > 0) }, { title: "Least Sold", rows: ranked.toReversed() }].map(group =>
+            <div key={group.title}><h3>{t(group.title)}</h3>
+              {group.rows.slice(0, 3).map(({ item, qty }) =>
+                <div className="dash-ranking" key={item.sku}><span>{item.name} · {item.variant}</span><strong>{qty} {t("Units")}</strong></div>)}
+            </div>)}
         </section>
         <section className="dash-panel">
           <h3>{t("Top Loss Products")}</h3>
@@ -217,11 +236,7 @@ export default function DashboardPage() {
           </div>
         </section>
       </div>
-      <p className="ops-footnote">
-        {t(
-          "Sales charts are illustrative. Inventory and loss metrics reflect demo operations during this session.",
-        )}
-      </p>
+      {missingPrice && <p className="ops-footnote">{language === "es" ? "Hay ventas antiguas sin precio registrado en este periodo." : "Some older sales in this period have no recorded price."}</p>}
     </section>
   );
 }
