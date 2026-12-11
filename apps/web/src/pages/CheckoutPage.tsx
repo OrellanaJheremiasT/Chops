@@ -1,3 +1,5 @@
+import { findItems } from "../demo/operationsHelpers";
+import { activeLocations, locationOptions } from "../demo/locations";
 // La caja demo cobra en céntimos y consulta el inventario compartido de exhibición.
 import { useState } from "react";
 import type { FormEvent } from "react";
@@ -64,11 +66,13 @@ function formatMoney(cents: number) {
 export default function CheckoutPage() {
   const { t, language } = useLanguage();
 
-  const { items, balances, sell } = useOperations();
+  const { items, physical, sell } = useOperations();
+  const exhibitions = activeLocations().filter(loc => loc.type === "exhibition");
+  const [locationId, setLocationId] = useState(() => String(exhibitions[0]?.id ?? ""));
   const catalog: CatalogItem[] = items.map(item => ({
     ...item,
     priceCents: Math.round(item.price * 100),
-    exhibitionStock: balances[item.sku]?.exhibition ?? 0,
+    exhibitionStock: physical[item.sku]?.[Number(locationId)] ?? 0,
   }));
   const [search, setSearch] = useState("");
   const [cart, setCart] = useState<CartLine[]>([]);
@@ -81,12 +85,8 @@ export default function CheckoutPage() {
   const [sales, setSales] = useState<SaleReceipt[]>([]);
   const [lastReceipt, setLastReceipt] = useState<SaleReceipt | null>(null);
 
-  const query = search.trim().toLowerCase();
-  const filteredCatalog = catalog.filter((product) => {
-    const searchableText = [product.name, product.variant, product.sku, product.barcode]
-      .join(" ").toLowerCase();
-    return searchableText.includes(query);
-  });
+  const matches = new Set(findItems(items, search).map(item => item.sku));
+  const filteredCatalog = catalog.filter(product => matches.has(product.sku));
 
   const cartProducts: CartRow[] = cart.flatMap((entry) => {
     const product = catalog.find((item) => item.sku === entry.sku);
@@ -160,7 +160,7 @@ export default function CheckoutPage() {
     }
 
     if (nextQuantity <= 0) {
-      removeFromCart(sku);
+      setError("Use Remove to delete this line.");
       return;
     }
 
@@ -219,7 +219,7 @@ export default function CheckoutPage() {
       quantity: item.quantity,
     }));
 
-    const sale = sell(cart);
+    const sale = sell(cart, Number(locationId));
     if (typeof sale === "string") {
       setError(sale);
       return;
@@ -263,6 +263,12 @@ export default function CheckoutPage() {
             </div>
           </div>
 
+          <label htmlFor="sale-location">{t("Exhibition")}</label>
+          <select id="sale-location" value={locationId} disabled={cart.length > 0}
+            onChange={event => setLocationId(event.target.value)}>
+            {locationOptions().filter(opt => exhibitions.some(loc => String(loc.id) === opt.value))
+              .map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+          </select>
           <div className="products-search checkout-search">
             <Search size={17} aria-hidden="true" />
 

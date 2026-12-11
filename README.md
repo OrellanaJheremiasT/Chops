@@ -14,7 +14,7 @@ A modern retail management platform for organizing products, monitoring inventor
 ![React](https://img.shields.io/badge/React-19-149ECA?logo=react&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-6-3178C6?logo=typescript&logoColor=white)
 ![Vite](https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white)
-![Java](https://img.shields.io/badge/Java-21-ED8B00?logo=openjdk&logoColor=white)
+![Java](https://img.shields.io/badge/Java-25-ED8B00?logo=openjdk&logoColor=white)
 ![Spring Boot](https://img.shields.io/badge/Spring_Boot-4-6DB33F?logo=springboot&logoColor=white)
 ![Maven](https://img.shields.io/badge/Maven-Wrapper-C71A36?logo=apachemaven&logoColor=white)
 
@@ -32,7 +32,7 @@ The project uses a **React + TypeScript** frontend and a **Java + Spring Boot** 
 
 | Module | Current scope |
 | --- | --- |
-| **Dashboard** | Store KPIs, low-stock alerts, stock movements, loss metrics, and sample sales charts |
+| **Dashboard** | Store KPIs, low-stock alerts, stock movements, loss metrics, and sales charts based on recorded demo exits |
 | **Products** | Product catalog, categories, and independent SKUs for variants |
 | **Locations** | Branches with exhibition and warehouse storage areas |
 | **Inventory** | Stock balances by location, consolidated views, and movement registration |
@@ -43,7 +43,7 @@ The project uses a **React + TypeScript** frontend and a **Java + Spring Boot** 
 | **Reports & Analytics** | Period filters, operational summaries, local report closings, and CSV/JSON exports |
 | **Interface** | Responsive layout, light/dark themes, and English/Spanish language options |
 
-> **Demo-data notice:** Not every module currently shares the same backend data source. Some figures and transactions are illustrative. Sales are not yet fully synchronized with inventory or dashboard metrics.
+> **Demo-data notice:** Not every module currently shares the same backend data source. Some figures and transactions are illustrative. Demo checkout, losses and counts update the browser-local ledger by physical location. The dashboard uses this ledger. In development the inventory screen reads the separate Spring Boot ledger.
 
 ## Technology stack
 
@@ -51,7 +51,7 @@ The project uses a **React + TypeScript** frontend and a **Java + Spring Boot** 
 | --- | --- |
 | Frontend | React 19, TypeScript, Vite 8 |
 | Routing & UI | React Router, lucide-react, custom UI components |
-| Backend | Java 21, Spring Boot 4, REST API |
+| Backend | Java 25, Spring Boot 4, REST API |
 | Build tools | npm, Maven Wrapper |
 | Automation | GitHub Actions, Dependabot |
 | Current data handling | In-memory backend services; browser-local/demo state in parts of the frontend |
@@ -76,7 +76,7 @@ Chops/
 
 - [Git](https://git-scm.com/)
 - [Node.js 24](https://nodejs.org/) and npm
-- [Java JDK 21](https://adoptium.net/)
+- [Java JDK 25](https://adoptium.net/)
 - Optional: [Visual Studio Code](https://code.visualstudio.com/)
 
 The backend includes **Maven Wrapper**, so a separate Maven installation is not required.

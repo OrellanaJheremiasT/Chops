@@ -1,3 +1,4 @@
+import { locationOptions, listLocations } from "../demo/locations";
 // A demo loss removes stock from one area and records the reason for later reporting.
 import { useState } from "react";
 import type { FormEvent } from "react";
@@ -5,8 +6,8 @@ import { AlertTriangle, Search } from "lucide-react";
 import { useLanguage } from "../i18n/languageHook";
 import ChopsSelect from "../components/ChopsSelect";
 import { useOperations } from "../demo/operationsHook";
-import { demoItems, itemLabel, matchesItem } from "../demo/operationsHelpers";
-import type { Area, LossReason } from "../demo/OperationsContext";
+import { itemLabel, findItems } from "../demo/operationsHelpers";
+import type { LossReason } from "../demo/OperationsContext";
 import "../styles/losses.css";
 const reasons: LossReason[] = [
   "Expired",
@@ -18,10 +19,10 @@ const reasons: LossReason[] = [
 /** Gestiona el registro y la consulta de mermas demo. */
 export default function LossesPage() {
   const { t, language } = useLanguage();
-  const { balances, operations, reportLoss } = useOperations();
+  const { items, physical, operations, reportLoss } = useOperations();
   const [search, setSearch] = useState("");
   const [sku, setSku] = useState("");
-  const [area, setArea] = useState<Area>("exhibition");
+  const [area, setArea] = useState(() => locationOptions()[0]?.value ?? "");
   const [quantity, setQuantity] = useState("");
   const [reason, setReason] = useState<LossReason>("Expired");
   const [note, setNote] = useState("");
@@ -31,7 +32,7 @@ export default function LossesPage() {
   const units = losses.reduce((s, o) => s + o.quantity, 0);
   const cost = losses.reduce(
     (s, o) =>
-      s + o.quantity * (demoItems.find((i) => i.sku === o.sku)?.cost ?? 0),
+      s + o.quantity * (items.find((i) => i.sku === o.sku)?.cost ?? 0),
     0,
   );
   /** Envía los datos de la merma al registro demo. */
@@ -39,7 +40,7 @@ export default function LossesPage() {
     e.preventDefault();
     setError("");
     setMessage("");
-    const err = reportLoss(sku, area, Number(quantity), reason, note);
+    const err = reportLoss(sku, Number(area), Number(quantity), reason, note);
     if (err) {
       setError(t(err));
       return;
@@ -101,8 +102,7 @@ export default function LossesPage() {
             role="listbox"
             aria-label={t("Products")}
           >
-            {demoItems
-              .filter((i) => matchesItem(i, search))
+            {findItems(items, search)
               .map((i) => (
                 <button
                   key={i.sku}
@@ -124,16 +124,13 @@ export default function LossesPage() {
             id="loss-area"
             ariaLabel={t("Location")}
             value={area}
-            onChange={(value) => setArea(value as Area)}
-            options={[
-              { value: "exhibition", label: t("Exhibition") },
-              { value: "warehouse", label: t("Warehouse") },
-            ]}
+            onChange={(value) => setArea(value)}
+            options={locationOptions()}
           />
           {sku && (
             <div className="ops-selected">
               {t("Available Stock")}:{" "}
-              <strong>{balances[sku]?.[area] ?? 0}</strong>
+              <strong>{physical[sku]?.[Number(area)] ?? 0}</strong>
             </div>
           )}
           <label htmlFor="loss-qty">{t("Quantity")}</label>
@@ -187,7 +184,7 @@ export default function LossesPage() {
             {losses.map((op) => (
               <article className="ops-history-row" key={op.id}>
                 <strong>
-                  {op.id} · {demoItems.find((i) => i.sku === op.sku)?.name}
+                  {op.id} · {items.find((i) => i.sku === op.sku)?.name}
                 </strong>
                 <small>
                   {new Date(op.createdAt).toLocaleString(
@@ -196,7 +193,7 @@ export default function LossesPage() {
                 </small>
                 <p>
                   {op.sku} ·{" "}
-                  {t(op.from === "warehouse" ? "Warehouse" : "Exhibition")} ·{" "}
+                  {listLocations().find(loc => loc.id === op.fromLocationId)?.name ?? op.fromLocationId} ·{" "}
                   {op.quantity} {t("Units")}
                 </p>
                 <p>{op.reason}</p>

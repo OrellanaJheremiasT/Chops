@@ -1,5 +1,6 @@
-// The selected source supplies the stock rows. Branch and location filters apply to the live snapshot, while the demo uses its fixed stock areas.
-
+import { lowStockThreshold } from "../features/inventory/lowStock";
+import * as demoLocations from "../demo/locations";
+import * as demoProducts from "../demo/products";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -50,6 +51,7 @@ type LoadState =
 export default function InventoryPage() {
   const { t, language } = useLanguage();
 
+  const threshold = lowStockThreshold();
   const spanish = language === "es";
 
   /** Elige el texto correspondiente al idioma activo. */
@@ -59,10 +61,7 @@ export default function InventoryPage() {
   // Demo state is shared with Movements, Losses,
   // Stock Counts and Dashboard.
   // Live API data never comes from here.
-  const {
-    items: demoItems,
-    balances: demoBalances,
-  } = useOperations();
+  const { physical } = useOperations();
 
   const [tab, setTab] = useState<Tab>("total");
   const [search, setSearch] = useState("");
@@ -126,10 +125,16 @@ export default function InventoryPage() {
     return () => controller.abort();
   }, [refreshIndex]);
 
-  const snapshot =
-    loadState.status === "ready"
-      ? loadState.data
-      : null;
+  const snapshot = useMemo<InventorySnapshot | null>(() => {
+    if (!inventoryDemoMode) return loadState.data;
+    const locations = demoLocations.listLocations();
+    return {
+      products: demoProducts.listProducts(), branches: demoLocations.listBranches(), locations,
+      balances: Object.entries(physical).flatMap(([sku, row]) => locations.map(loc => ({
+        sku, locationId: loc.id, locationType: loc.type, branchId: loc.branchId, quantity: row[loc.id] ?? 0,
+      }))),
+    };
+  }, [loadState.data, physical]);
 
   // Locations belonging to the selected branch.
   const visibleLocations = useMemo(
@@ -144,29 +149,8 @@ export default function InventoryPage() {
 
   // Build inventory rows from real API data,
   // or from the existing demo when appropriate.
-  const rows = useMemo<StockRow[]>(() => {
-    if (inventoryDemoMode) {
-      return demoItems.map((item) => ({
-        sku: item.sku,
-        name: item.name,
-        variant: item.variant,
-        category: item.category,
-        barcode: item.barcode,
-        exhibition:
-          demoBalances[item.sku]?.exhibition ?? 0,
-        warehouse:
-          demoBalances[item.sku]?.warehouse ?? 0,
-      }));
-    }
-
-    return buildStockRows(snapshot, visibleLocations, locationId);
-  }, [
-    demoItems,
-    demoBalances,
-    snapshot,
-    visibleLocations,
-    locationId,
-  ]);
+  const rows = useMemo(() => buildStockRows(snapshot, visibleLocations, locationId),
+    [snapshot, visibleLocations, locationId]);
 
   // Quantity depends on the selected tab.
   /** Selecciona las unidades correspondientes a la vista de inventario. */
@@ -201,7 +185,7 @@ export default function InventoryPage() {
         (status === "out" && units === 0) ||
         (status === "low" &&
           units > 0 &&
-          units <= 5))
+          units <= threshold))
     );
   });
 
@@ -214,7 +198,7 @@ export default function InventoryPage() {
   const low = rows.filter(
     (row) =>
       quantity(row) > 0 &&
-      quantity(row) <= 5,
+      quantity(row) <= threshold,
   ).length;
 
   const out = rows.filter(
@@ -388,7 +372,6 @@ export default function InventoryPage() {
           />
         </div>
 
-        {!inventoryDemoMode && (
           <>
             <div className="inv-status-select">
               <ChopsSelect
@@ -414,7 +397,6 @@ export default function InventoryPage() {
               />
             </div>
           </>
-        )}
 
         <div className="inv-status-select">
           <ChopsSelect
@@ -567,7 +549,7 @@ export default function InventoryPage() {
                   const badge =
                     q === 0
                       ? "badge-danger"
-                      : q <= 5
+                      : q <= threshold
                         ? "badge-warning"
                         : "badge-success";
 
@@ -608,7 +590,7 @@ export default function InventoryPage() {
                           {t(
                             q === 0
                               ? "Out of Stock"
-                              : q <= 5
+                              : q <= threshold
                                 ? "Low Stock"
                                 : "Available",
                           )}

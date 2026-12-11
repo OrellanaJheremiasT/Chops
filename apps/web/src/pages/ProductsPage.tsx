@@ -47,6 +47,9 @@ function errorMessage(error: unknown, spanish: boolean): string {
         ? "El historial de inventario requiere conservar este producto y sus SKU registrados."
         : "Inventory history requires keeping this product and its recorded SKUs.";
     }
+    if (error.status === 409 && error.message.startsWith("Barcode already exists:")) {
+      return spanish ? "El código de barras ya pertenece a otra variante." : error.message;
+    }
     if (error.status === 409) {
       return spanish
         ? "El SKU ya existe en el catálogo."
@@ -84,6 +87,7 @@ export default function ProductsPage() {
   const { balances, operations } = useOperations();
 
   const [products, setProducts] = useState<Product[]>([]);
+  const [category, setCategory] = useState("");
   const [search, setSearch] = useState("");
   const [editing, setEditing] = useState<ProductDraft | null>(null);
   const [formError, setFormError] = useState("");
@@ -193,7 +197,11 @@ export default function ProductsPage() {
   }, [version]);
 
   const query = search.trim().toLowerCase();
-  const filteredProducts = products.filter(
+  const categories = [...new Set(products.map(p => p.category))].sort();
+  const scoped = products.filter(p => !category || p.category === category);
+  const exact = query && scoped.find(p => p.variants.some(v => v.sku.toLowerCase() === query ||
+    (productsDemoMode && v.barcode?.toLowerCase() === query)));
+  const filteredProducts = exact ? [exact] : scoped.filter(
     (product) =>
       product.name.toLowerCase().includes(query) ||
       product.category.toLowerCase().includes(query) ||
@@ -457,6 +465,12 @@ export default function ProductsPage() {
       </div>
 
       <div className="products-toolbar">
+        <label>{t("Category")}
+          <select value={category} onChange={e => setCategory(e.target.value)}>
+            <option value="">{spanish ? "Todas" : "All"}</option>
+            {categories.map(c => <option key={c} value={c}>{t(c)}</option>)}
+          </select>
+        </label>
         <div className="products-search">
           <Search size={17} aria-hidden="true" />
           <input

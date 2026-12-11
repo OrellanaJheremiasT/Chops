@@ -1,3 +1,5 @@
+import { ApiError } from "../api/client";
+import { stock } from "./stockLedger";
 // Demo catalog writes affect this tab's in-memory copy. They do not change the seed items used by other demos.
 import type { Product, ProductInput } from "../api/products";
 import { demoItems } from "./catalog";
@@ -128,9 +130,44 @@ export function listProducts(): Product[] {
   return structuredClone(products);
 }
 
+/** Normaliza SKU y protege las referencias históricas antes de publicar el catálogo. */
+function checked(input: ProductInput, id?: number): ProductInput {
+  const variants = input.variants.map(v => ({ ...v, sku: v.sku.trim().toUpperCase(), name: v.name.trim(), ...(v.barcode ? { barcode: v.barcode.trim() } : {}) }));
+  const category = input.category.trim().replace(/\s+/g, " ");
+  const existing = products.find(p => p.category.toLowerCase() === category.toLowerCase());
+  const next = { ...input, name: input.name.trim(), category: existing?.category ?? category, variants };
+  if (!isProduct({ ...next, id: id ?? nextId }) || !next.name || !next.category ||
+      next.name.length > 150 || next.category.length > 100 || variants.length > 100 ||
+      !variants.every(v => v.name && v.name.length <= 100 && v.sku.length <= 64) ||
+      next.price >= 10 ** 10 || Number(next.price.toFixed(2)) !== next.price) {
+    throw new ApiError(400, "Invalid product");
+  }
+  const others = products.filter(p => p.id !== id).flatMap(p => p.variants);
+  const skus = new Set(others.map(v => v.sku));
+  const codes = new Set(others.map(v => v.barcode).filter(Boolean));
+  for (const v of variants) {
+    if (skus.has(v.sku)) throw new ApiError(409, "SKU already exists: " + v.sku);
+    if (v.barcode && codes.has(v.barcode)) throw new ApiError(409, "Barcode already exists: " + v.barcode);
+    skus.add(v.sku);
+    if (v.barcode) codes.add(v.barcode);
+  }
+  protectVariants(id, variants.map(v => v.sku));
+  return next;
+}
+
+function protectVariants(id: number | undefined, keep: string[]) {
+  const previous = products.find(p => p.id === id);
+  for (const { sku } of previous?.variants ?? []) {
+    if (keep.includes(sku)) continue;
+    const ledger = stock();
+    if (Object.values(ledger.balances[sku] ?? {}).some(q => (q ?? 0) > 0) ||
+        ledger.operations.some(op => op.sku === sku)) throw new ApiError(409, "SKU has stock or inventory history: " + sku);
+  }
+}
+
 /** Asigna un identificador al nuevo producto y publica sus variantes. */
 export function createProduct(input: ProductInput): Product {
-  const product = { ...structuredClone(input), id: nextId++ };
+  const product = { ...checked(input), id: nextId++ };
   save([...products, product]);
   return structuredClone(product);
 }
@@ -139,12 +176,13 @@ export function createProduct(input: ProductInput): Product {
 export function updateProduct(id: number, input: ProductInput): Product {
   if (!products.some(p => p.id === id)) throw new Error("Product not found");
 
-  const product = { ...structuredClone(input), id };
+  const product = { ...checked(input, id), id };
   save(products.map(p => p.id === id ? product : p));
   return structuredClone(product);
 }
 
 /** Retira el producto y sus variantes de los selectores demo. */
 export function deleteProduct(id: number): void {
+  protectVariants(id, []);
   save(products.filter(p => p.id !== id));
 }

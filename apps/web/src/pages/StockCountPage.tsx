@@ -1,3 +1,4 @@
+import { locationOptions, listLocations } from "../demo/locations";
 // Record the difference from a physical count. Zero is a valid count and can reduce the recorded quantity to zero.
 import { useState } from "react";
 import type { FormEvent } from "react";
@@ -6,20 +7,19 @@ import { useLanguage } from "../i18n/languageHook";
 import ChopsSelect from "../components/ChopsSelect";
 import { useOperations } from "../demo/operationsHook";
 import { itemLabel, matchesItem } from "../demo/operationsHelpers";
-import type { Area } from "../demo/OperationsContext";
 import "../styles/stock-count.css";
 /** Compara las unidades contadas con el saldo teórico. */
 export default function StockCountPage() {
   const { t, language } = useLanguage();
-  const { items, balances, operations, countStock } = useOperations();
+  const { items, physical, operations, countStock } = useOperations();
   const [search, setSearch] = useState("");
   const [sku, setSku] = useState("");
-  const [area, setArea] = useState<Area>("exhibition");
+  const [area, setArea] = useState(() => locationOptions()[0]?.value ?? "");
   const [count, setCount] = useState("");
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
-  const current = balances[sku]?.[area] ?? 0;
+  const current = physical[sku]?.[Number(area)] ?? 0;
   const valid =
     count.trim() !== "" &&
     Number.isSafeInteger(Number(count)) &&
@@ -33,7 +33,7 @@ export default function StockCountPage() {
     setSuccess("");
     const err = countStock(
       sku,
-      area,
+      Number(area),
       count.trim() === "" ? NaN : Number(count),
       note,
     );
@@ -107,13 +107,10 @@ export default function StockCountPage() {
             ariaLabel={t("Location")}
             value={area}
             onChange={(value) => {
-              setArea(value as Area);
+              setArea(value);
               setCount("");
             }}
-            options={[
-              { value: "exhibition", label: t("Exhibition") },
-              { value: "warehouse", label: t("Warehouse") },
-            ]}
+            options={locationOptions()}
           />
           <div className="ops-count-compare">
             <div>
@@ -192,11 +189,7 @@ export default function StockCountPage() {
                 </small>
                 <p>
                   {o.sku} ·{" "}
-                  {t(
-                    o.from === "warehouse" || o.to === "warehouse"
-                      ? "Warehouse"
-                      : "Exhibition",
-                  )}
+                  {listLocations().find(loc => loc.id === (o.fromLocationId ?? o.toLocationId))?.name ?? (o.fromLocationId ?? o.toLocationId)}
                 </p>
                 <p>
                   {t("System stock")}: {o.previous} → {t("Physical count")}:{" "}
