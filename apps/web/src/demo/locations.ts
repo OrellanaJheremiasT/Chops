@@ -1,8 +1,9 @@
 // Branch and location changes share one in-memory catalog so branch defaults and location requirements can be checked together.
 import type { Branch, BranchInput, LocationType, StorageLocation, LocationInput } from "../api/locations";
 import { ApiError } from "../api/client";
+import { readStorage, writeStorage } from "../utils/safeStorage";
 
-const demoBranches: Branch[] = [
+let demoBranches: Branch[] = [
   {
     id: 1,
     name: "Main Store",
@@ -32,6 +33,103 @@ let demoLocations: StorageLocation[] = [
 
 let nextBranchId = 2;
 let nextLocationId = 3;
+
+const storageKey = "chops-locations-demo-v1";
+
+/** Comprueba los identificadores que pueden referenciar sucursales y ubicaciones. */
+function validId(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+}
+
+/** Valida una sucursal recuperada del navegador. */
+function isBranch(value: unknown): value is Branch {
+  if (!value || typeof value !== "object") return false;
+
+  return (
+    "id" in value && validId(value.id) &&
+    "name" in value && typeof value.name === "string" &&
+    "address" in value && typeof value.address === "string" &&
+    "active" in value && typeof value.active === "boolean"
+  );
+}
+
+/** Valida el área física y permite almacenes centrales sin sucursal. */
+function isLocation(value: unknown): value is StorageLocation {
+  if (!value || typeof value !== "object") return false;
+
+  return (
+    "id" in value && validId(value.id) &&
+    "name" in value && typeof value.name === "string" &&
+    "description" in value && typeof value.description === "string" &&
+    "active" in value && typeof value.active === "boolean" &&
+    "type" in value &&
+    (value.type === "warehouse" || value.type === "exhibition") &&
+    "branchId" in value &&
+    (validId(value.branchId) ||
+      (value.branchId === null && value.type === "warehouse"))
+  );
+}
+
+/** Guarda el catálogo y sus contadores juntos para evitar reutilizar IDs borrados. */
+function saveLocations(): void {
+  writeStorage(storageKey, JSON.stringify({
+    branches: demoBranches,
+    locations: demoLocations,
+    nextBranchId,
+    nextLocationId,
+  }));
+}
+
+/** Recupera el catálogo únicamente si sus referencias e identificadores son coherentes. */
+function loadLocations(): void {
+  const raw = readStorage(storageKey);
+  if (raw === null) return;
+
+  let data: unknown;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    throw new Error("El catálogo demo de ubicaciones contiene datos ilegibles.");
+  }
+
+  if (
+    !data || typeof data !== "object" ||
+    !("branches" in data) || !Array.isArray(data.branches) ||
+    !data.branches.every(isBranch) ||
+    !("locations" in data) || !Array.isArray(data.locations) ||
+    !data.locations.every(isLocation) ||
+    !("nextBranchId" in data) || !validId(data.nextBranchId) ||
+    !("nextLocationId" in data) || !validId(data.nextLocationId)
+  ) {
+    throw new Error("El catálogo demo de ubicaciones tiene un formato inválido.");
+  }
+
+  const branches: Branch[] = data.branches;
+  const locations: StorageLocation[] = data.locations;
+  const branchIds = new Set(branches.map(branch => branch.id));
+  const locationIds = new Set(locations.map(location => location.id));
+  const nextBranch = data.nextBranchId;
+  const nextLocation = data.nextLocationId;
+
+  if (
+    branchIds.size !== branches.length ||
+    locationIds.size !== locations.length ||
+    branches.some(branch => branch.id >= nextBranch) ||
+    locations.some(location =>
+      location.id >= nextLocation ||
+      (location.branchId !== null && !branchIds.has(location.branchId))
+    )
+  ) {
+    throw new Error("El catálogo demo contiene IDs duplicados o referencias inválidas.");
+  }
+
+  demoBranches = branches;
+  demoLocations = locations;
+  nextBranchId = nextBranch;
+  nextLocationId = nextLocation;
+}
+
+loadLocations();
 
 /** Comprueba la unicidad del nombre de la sucursal. */
 function assertBranchName(name: string, exceptId = 0) {
