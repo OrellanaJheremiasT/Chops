@@ -1,8 +1,10 @@
+import { browserStorage } from "./browser-storage.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "vite";
 
-test("el catálogo normaliza categorías y SKU y rechaza conflictos sin cambiar sus productos", async () => {
+test("el catálogo normaliza categorías y SKU y rechaza conflictos sin cambiar sus productos", async t => {
+  browserStorage(t);
   const vite = await createServer({ configFile: false, server: { middlewareMode: true, hmr: false, ws: false } });
   try {
     const catalog = await vite.ssrLoadModule("/src/demo/products.ts");

@@ -48,7 +48,7 @@ export async function createBranch(
 ): Promise<Branch> {
   if (locationsDemoMode) {
     const demo = await import("../demo/locations");
-    return demo.createBranch(input);
+    return demo.editCatalog(() => demo.createBranch(input));
   }
 
   return apiRequest<Branch>("/api/v1/branches", {
@@ -64,7 +64,7 @@ export async function updateBranch(
 ): Promise<Branch> {
   if (locationsDemoMode) {
     const demo = await import("../demo/locations");
-    return demo.updateBranch(id, input);
+    return demo.editCatalog(() => demo.updateBranch(id, input));
   }
 
   return apiRequest<Branch>(`/api/v1/branches/${id}`, {
@@ -77,7 +77,7 @@ export async function updateBranch(
 export async function deleteBranch(id: number): Promise<void> {
   if (locationsDemoMode) {
     const demo = await import("../demo/locations");
-    return demo.deleteBranch(id);
+    return demo.editCatalog(() => demo.deleteBranch(id));
   }
 
   await apiRequest<void>(`/api/v1/branches/${id}`, {
@@ -103,7 +103,7 @@ export async function createLocation(
 ): Promise<StorageLocation> {
   if (locationsDemoMode) {
     const demo = await import("../demo/locations");
-    return demo.createLocation(input);
+    return demo.editCatalog(() => demo.createLocation(input));
   }
 
   return apiRequest<StorageLocation>("/api/v1/locations", {
@@ -119,7 +119,7 @@ export async function updateLocation(
 ): Promise<StorageLocation> {
   if (locationsDemoMode) {
     const demo = await import("../demo/locations");
-    return demo.updateLocation(id, input);
+    return demo.editCatalog(() => demo.updateLocation(id, input));
   }
 
   return apiRequest<StorageLocation>(
@@ -137,7 +137,7 @@ export async function deleteLocation(
 ): Promise<void> {
   if (locationsDemoMode) {
     const demo = await import("../demo/locations");
-    return demo.deleteLocation(id);
+    return demo.editCatalog(() => demo.deleteLocation(id));
   }
 
   await apiRequest<void>(`/api/v1/locations/${id}`, {

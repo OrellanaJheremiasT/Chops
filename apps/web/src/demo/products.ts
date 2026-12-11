@@ -1,10 +1,10 @@
 import { ApiError } from "../api/client";
-import { stock } from "./stockLedger";
+import { stock, withStockLock } from "./stockLedger";
 // Demo catalog writes affect this tab's in-memory copy. They do not change the seed items used by other demos.
 import type { Product, ProductInput } from "../api/products";
 import { demoItems } from "./catalog";
 import type { Item } from "./catalog";
-import { readStorage, writeStorage } from "../utils/safeStorage";
+import { readStorage } from "../utils/safeStorage";
 
 // Demo catalog derived from the shared demo items (variants grouped by product).
 /** Agrupa las variantes de muestra por producto. */
@@ -64,8 +64,7 @@ function isProduct(value: unknown): value is Product {
 }
 
 /** Recupera el catálogo demo junto con las variantes creadas en visitas anteriores. */
-function loadProducts(): Product[] {
-  const raw = readStorage(catalogKey);
+function loadProducts(raw: string | null): Product[] {
   if (raw !== null) {
     try {
       const data: unknown = JSON.parse(raw);
@@ -86,7 +85,8 @@ function loadProducts(): Product[] {
   return buildDemoProducts();
 }
 
-let products = loadProducts();
+let saved = readStorage(catalogKey);
+let products = loadProducts(saved);
 let nextId = products.reduce((max, p) => Math.max(max, p.id), 0) + 1;
 
 /** Convierte cada variante editable en un artículo de inventario y caja. */
@@ -108,25 +108,42 @@ let items = toItems(products);
 
 /** Devuelve la misma referencia hasta que cambie el catálogo. */
 export function getItems(): Item[] {
+  const raw = readStorage(catalogKey);
+  if (raw !== saved) {
+    products = loadProducts(raw);
+    nextId = Math.max(nextId, 1 + products.reduce((max, p) => Math.max(max, p.id), 0));
+    items = toItems(products);
+    saved = raw;
+  }
   return items;
 }
 
 /** Avisa al proveedor de operaciones cuando se crea, edita o elimina un producto. */
 export function watchItems(listener: () => void): () => void {
   listeners.add(listener);
-  return () => { listeners.delete(listener); };
+  function refresh(event: StorageEvent) {
+    if (event.key === catalogKey || event.key === null) listener();
+  }
+  globalThis.window?.addEventListener("storage", refresh);
+  return () => {
+    listeners.delete(listener);
+    globalThis.window?.removeEventListener("storage", refresh);
+  };
 }
 
 /** Actualiza el catálogo y su vista por SKU antes de avisar a los consumidores. */
 function save(next: Product[]) {
+  const raw = JSON.stringify(next);
+  localStorage.setItem(catalogKey, raw);
+  saved = raw;
   products = next;
   items = toItems(next);
-  writeStorage(catalogKey, JSON.stringify(next));
   for (const listener of listeners) listener();
 }
 
 /** Entrega copias para que el formulario no modifique el catálogo al editar. */
 export function listProducts(): Product[] {
+  getItems();
   return structuredClone(products);
 }
 
@@ -185,4 +202,11 @@ export function updateProduct(id: number, input: ProductInput): Product {
 export function deleteProduct(id: number): void {
   protectVariants(id, []);
   save(products.filter(p => p.id !== id));
+}
+
+export function editCatalog<T>(change: () => T): Promise<T> {
+  return withStockLock(() => {
+    getItems();
+    return change();
+  });
 }

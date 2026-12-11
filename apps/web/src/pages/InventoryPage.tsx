@@ -1,3 +1,4 @@
+import { findItems } from "../demo/operationsHelpers";
 import { lowStockThreshold } from "../features/inventory/lowStock";
 import * as demoLocations from "../demo/locations";
 import * as demoProducts from "../demo/products";
@@ -61,7 +62,7 @@ export default function InventoryPage() {
   // Demo state is shared with Movements, Losses,
   // Stock Counts and Dashboard.
   // Live API data never comes from here.
-  const { physical } = useOperations();
+  const { physical, locations } = useOperations();
 
   const [tab, setTab] = useState<Tab>("total");
   const [search, setSearch] = useState("");
@@ -127,14 +128,13 @@ export default function InventoryPage() {
 
   const snapshot = useMemo<InventorySnapshot | null>(() => {
     if (!inventoryDemoMode) return loadState.data;
-    const locations = demoLocations.listLocations();
     return {
       products: demoProducts.listProducts(), branches: demoLocations.listBranches(), locations,
       balances: Object.entries(physical).flatMap(([sku, row]) => locations.map(loc => ({
         sku, locationId: loc.id, locationType: loc.type, branchId: loc.branchId, quantity: row[loc.id] ?? 0,
       }))),
     };
-  }, [loadState.data, physical]);
+  }, [loadState.data, physical, locations]);
 
   // Locations belonging to the selected branch.
   const visibleLocations = useMemo(
@@ -163,24 +163,10 @@ export default function InventoryPage() {
   }
 
   // Search and stock-status filters.
-  const filtered = rows.filter((row) => {
-    const query = search.trim().toLowerCase();
-
-    const matches = [
-      row.name,
-      row.variant,
-      row.sku,
-      row.category,
-      row.barcode ?? "",
-    ]
-      .join(" ")
-      .toLowerCase()
-      .includes(query);
-
+  const filtered = findItems(rows, search).filter(row => {
     const units = quantity(row);
 
     return (
-      matches &&
       (status === "all" ||
         (status === "out" && units === 0) ||
         (status === "low" &&

@@ -454,9 +454,11 @@ export default function App() {
   return (
     <LanguageProvider>
       <ToastProvider>
-        <OperationsProvider>
-          <AppContent />
-        </OperationsProvider>
+        <ErrorBoundary>
+          <OperationsProvider>
+            <AppContent />
+          </OperationsProvider>
+        </ErrorBoundary>
       </ToastProvider>
     </LanguageProvider>
   );

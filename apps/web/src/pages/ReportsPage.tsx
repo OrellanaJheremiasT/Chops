@@ -173,6 +173,8 @@ export default function ReportsPage() {
     "Reason",
     "Previous Count",
     "Physical Count",
+    "Source Location ID",
+    "Destination Location ID",
   ];
 
   /** Convierte el historial seleccionado en filas de exportación. */
@@ -193,6 +195,8 @@ export default function ReportsPage() {
         op.reason,
         op.previous,
         op.counted,
+        op.fromLocationId,
+        op.toLocationId,
       ];
     });
   }

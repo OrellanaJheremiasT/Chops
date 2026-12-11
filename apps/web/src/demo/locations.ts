@@ -1,4 +1,4 @@
-import { locationInUse } from "./stockLedger";
+import { hasStockAt, locationInUse, withStockLock } from "./stockLedger";
 import type {
   Branch,
   BranchInput,
@@ -7,7 +7,7 @@ import type {
   StorageLocation,
 } from "../api/locations";
 import { ApiError } from "../api/client";
-import { readStorage, writeStorage } from "../utils/safeStorage";
+import { readStorage } from "../utils/safeStorage";
 
 let demoBranches: Branch[] = [
   {
@@ -40,6 +40,10 @@ let demoLocations: StorageLocation[] = [
 let nextBranchId = 2;
 let nextLocationId = 3;
 
+const seedBranches = structuredClone(demoBranches);
+const seedLocations = structuredClone(demoLocations);
+let saved: string | null | undefined;
+const listeners = new Set<() => void>();
 const storageKey = "chops-locations-demo-v1";
 
 /** Comprueba los identificadores que pueden referenciar sucursales y ubicaciones. */
@@ -78,18 +82,29 @@ function isLocation(value: unknown): value is StorageLocation {
 
 /** Guarda el catálogo y sus contadores juntos para evitar reutilizar IDs borrados. */
 function saveLocations(): void {
-  writeStorage(storageKey, JSON.stringify({
+  const raw = JSON.stringify({
     branches: demoBranches,
     locations: demoLocations,
     nextBranchId,
     nextLocationId,
-  }));
+  });
+  localStorage.setItem(storageKey, raw);
+  saved = raw;
+  for (const listener of listeners) listener();
 }
 
 /** Recupera el catálogo únicamente si sus referencias e identificadores son coherentes. */
 function loadLocations(): void {
   const raw = readStorage(storageKey);
-  if (raw === null) return;
+  if (raw === saved) return;
+  if (raw === null) {
+    demoBranches = structuredClone(seedBranches);
+    demoLocations = structuredClone(seedLocations);
+    nextBranchId = 2;
+    nextLocationId = 3;
+    saved = null;
+    return;
+  }
 
   let data: unknown;
   try {
@@ -133,9 +148,9 @@ function loadLocations(): void {
   demoLocations = locations;
   nextBranchId = nextBranch;
   nextLocationId = nextLocation;
+  saved = raw;
 }
 
-loadLocations();
 
 /** Comprueba la unicidad del nombre de la sucursal. */
 function assertBranchName(name: string, exceptId = 0) {
@@ -200,6 +215,7 @@ function requireBranchAreas(
 
 /** Devuelve una copia de las sucursales registradas. */
 export function listBranches(): Branch[] {
+  loadLocations();
   return structuredClone(demoBranches);
 }
 
@@ -278,6 +294,7 @@ export function deleteBranch(id: number): void {
 
 /** Devuelve una copia de las ubicaciones registradas. */
 export function listLocations(): StorageLocation[] {
+  loadLocations();
   return structuredClone(demoLocations);
 }
 
@@ -317,6 +334,7 @@ export function updateLocation(
   if ((updated.type !== previous.type || updated.branchId !== previous.branchId) && locationInUse(id)) {
     throw new ApiError(409, "Location has stock or movement history");
   }
+  if (!updated.active && hasStockAt(id)) throw new ApiError(409, "Cannot deactivate a location with stock");
   checkLocation(updated, id);
 
   const candidate = demoLocations.map((item) =>
@@ -356,4 +374,35 @@ export function locationOptions() {
     value: String(loc.id),
     label: [demoBranches.find(b => b.id === loc.branchId)?.name, loc.name].filter(Boolean).join(" · "),
   }));
+}
+
+
+export function editCatalog<T>(change: () => T): Promise<T> {
+  return withStockLock(() => {
+    loadLocations();
+    try {
+      return change();
+    } catch (error) {
+      // Un fallo de escritura puede ocurrir después de modificar los arreglos en memoria.
+      saved = undefined;
+      loadLocations();
+      throw error;
+    }
+  });
+}
+
+export function locationRevision() {
+  return readStorage(storageKey);
+}
+
+export function watchLocations(listener: () => void) {
+  listeners.add(listener);
+  function refresh(event: StorageEvent) {
+    if (event.key === storageKey || event.key === null) listener();
+  }
+  window.addEventListener("storage", refresh);
+  return () => {
+    listeners.delete(listener);
+    window.removeEventListener("storage", refresh);
+  };
 }

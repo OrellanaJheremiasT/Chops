@@ -172,7 +172,8 @@ function ApiMovements() {
   );
 
   const query = productSearch.trim().toLowerCase();
-  const visibleVariants = variants.filter((item) => item.label.toLowerCase().includes(query));
+  const exactVariant = variants.find(item => item.value.toLowerCase() === query);
+  const visibleVariants = exactVariant ? [exactVariant] : variants.filter((item) => item.label.toLowerCase().includes(query));
   const selectedSku = visibleVariants.some((item) => item.value === sku) ? sku : "";
 
   const sourceId = kind === "IN"

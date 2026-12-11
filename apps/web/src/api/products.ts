@@ -40,7 +40,7 @@ export async function createProduct(
 ): Promise<Product> {
   if (productsDemoMode) {
     const demo = await import("../demo/products");
-    return demo.createProduct(input);
+    return demo.editCatalog(() => demo.createProduct(input));
   }
 
   return apiRequest<Product>("/api/v1/products", {
@@ -56,7 +56,7 @@ export async function updateProduct(
 ): Promise<Product> {
   if (productsDemoMode) {
     const demo = await import("../demo/products");
-    return demo.updateProduct(id, input);
+    return demo.editCatalog(() => demo.updateProduct(id, input));
   }
 
   return apiRequest<Product>(`/api/v1/products/${id}`, {
@@ -69,7 +69,7 @@ export async function updateProduct(
 export async function deleteProduct(id: number): Promise<void> {
   if (productsDemoMode) {
     const demo = await import("../demo/products");
-    return demo.deleteProduct(id);
+    return demo.editCatalog(() => demo.deleteProduct(id));
   }
 
   await apiRequest<void>(`/api/v1/products/${id}`, {

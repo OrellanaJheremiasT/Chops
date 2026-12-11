@@ -8,6 +8,12 @@ import { LanguageContext } from "./languageHook"
 export type Language = "en" | "es"
 
 const spanish: Record<string, string> = {
+  'The catalog changed. Review the cart before paying.': 'El catálogo cambió. Revisa el carrito antes de cobrar.',
+  'In Stock': 'Disponible',
+  'Secure browser storage is required to record operations.': 'Abre la demo en HTTPS o localhost para guardar operaciones.',
+  'Unable to save the operation. Check browser storage and try again.': 'No se pudo guardar la operación. Revisa el almacenamiento del navegador y vuelve a intentarlo.',
+  'Stock changed. Review the count before saving.': 'El saldo cambió. Revisa el conteo antes de guardarlo.',
+  'Sale amount exceeds the supported limit.': 'El importe de la venta supera el límite admitido.',
   'Use Remove to delete this line.': 'Usa Quitar para eliminar esta línea.',
   'Demo operations are saved in this browser.': 'Las operaciones demo se guardan en este navegador.',
   // Chops StackedBars: inventory activity by type and period.
