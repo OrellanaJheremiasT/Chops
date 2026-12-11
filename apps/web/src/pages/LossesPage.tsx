@@ -1,7 +1,7 @@
+import { useSubmission } from "../components/useSubmission";
 import { locationOptions, listLocations } from "../demo/locations";
 // A demo loss removes stock from one area and records the reason for later reporting.
 import { useState } from "react";
-import type { FormEvent } from "react";
 import { AlertTriangle, Search } from "lucide-react";
 import { useLanguage } from "../i18n/languageHook";
 import ChopsSelect from "../components/ChopsSelect";
@@ -36,11 +36,10 @@ export default function LossesPage() {
     0,
   );
   /** Envía los datos de la merma al registro demo. */
-  function submit(e: FormEvent) {
-    e.preventDefault();
+  const { pending, submit } = useSubmission(async () => {
     setError("");
     setMessage("");
-    const err = reportLoss(sku, Number(area), Number(quantity), reason, note);
+    const err = await reportLoss(sku, Number(area), Number(quantity), reason, note);
     if (err) {
       setError(t(err));
       return;
@@ -48,7 +47,7 @@ export default function LossesPage() {
     setMessage(t("Loss recorded and stock adjusted."));
     setQuantity("");
     setNote("");
-  }
+  });
   return (
     <section className="ops-page">
       <header className="ops-heading">
@@ -80,7 +79,7 @@ export default function LossesPage() {
         </div>
       </div>
       <div className="ops-columns">
-        <form className="ops-panel ops-form" onSubmit={submit}>
+        <form className="ops-panel ops-form" onSubmit={submit} inert={pending} aria-busy={pending}>
           <h3>{t("Record a Loss")}</h3>
           <label htmlFor="loss-search">
             {t("Search product / SKU / barcode")}
