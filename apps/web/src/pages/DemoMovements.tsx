@@ -1,3 +1,4 @@
+import { locationOptions, listLocations } from "../demo/locations";
 // Route demo movements through the shared operations ledger so balances and history update together.
 import { useMemo, useState } from "react";
 import type { FormEvent } from "react";
@@ -12,7 +13,6 @@ import { useLanguage } from "../i18n/languageHook";
 import ChopsSelect from "../components/ChopsSelect";
 import { useOperations } from "../demo/operationsHook";
 import { itemLabel, matchesItem } from "../demo/operationsHelpers";
-import type { Area } from "../demo/OperationsContext";
 import "../styles/stock-movements.css";
 
 /** Distingue la entrada, salida y transferencia de unidades. */
@@ -24,8 +24,8 @@ export default function DemoMovements() {
   const [kind, setKind] = useState<Kind>("in");
   const [search, setSearch] = useState("");
   const [sku, setSku] = useState("");
-  const [from, setFrom] = useState<Area>("warehouse");
-  const [to, setTo] = useState<Area>("exhibition");
+  const [from, setFrom] = useState(() => locationOptions().at(-1)?.value ?? "");
+  const [to, setTo] = useState(() => locationOptions()[0]?.value ?? "");
   const [quantity, setQuantity] = useState("");
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
@@ -65,8 +65,8 @@ export default function DemoMovements() {
       kind,
       sku,
       quantity: Number(quantity),
-      from,
-      to,
+      from: Number(from),
+      to: Number(to),
       reason: note,
     });
     if (err) {
@@ -201,11 +201,8 @@ export default function DemoMovements() {
                 id="sm-source"
                 ariaLabel={t("Source Location")}
                 value={from}
-                onChange={(value) => setFrom(value as Area)}
-                options={[
-                  { value: "warehouse", label: t("Warehouse") },
-                  { value: "exhibition", label: t("Exhibition") },
-                ]}
+                onChange={(value) => setFrom(value)}
+                options={locationOptions()}
               />
             </>
           )}
@@ -218,11 +215,8 @@ export default function DemoMovements() {
                 id="sm-destination"
                 ariaLabel={t("Destination Location")}
                 value={to}
-                onChange={(value) => setTo(value as Area)}
-                options={[
-                  { value: "warehouse", label: t("Warehouse") },
-                  { value: "exhibition", label: t("Exhibition") },
-                ]}
+                onChange={(value) => setTo(value)}
+                options={locationOptions()}
               />
             </>
           )}
@@ -290,14 +284,14 @@ export default function DemoMovements() {
                     )}
                   </small>
                 </div>
-                <p>{itemLabel(items.find((i) => i.sku === op.sku)!)}</p>
+                <p>{items.find(i => i.sku === op.sku)?.name ?? op.sku}</p>
                 <p>
-                  {op.from
-                    ? t(op.from === "warehouse" ? "Warehouse" : "Exhibition")
+                  {op.fromLocationId
+                    ? listLocations().find(loc => loc.id === op.fromLocationId)?.name
                     : t("External")}
                   {" → "}
-                  {op.to
-                    ? t(op.to === "warehouse" ? "Warehouse" : "Exhibition")
+                  {op.toLocationId
+                    ? listLocations().find(loc => loc.id === op.toLocationId)?.name
                     : t("External")}
                 </p>
                 <strong>
@@ -314,7 +308,7 @@ export default function DemoMovements() {
       </div>
       <p className="ops-footnote">
         {t(
-          "Demo operations are shared between Inventory, Movements, Losses and Dashboard until page reload.",
+          "Demo operations are saved in this browser.",
         )}
       </p>
     </section>
