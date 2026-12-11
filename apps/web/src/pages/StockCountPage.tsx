@@ -1,12 +1,12 @@
+import { useSubmission } from "../components/useSubmission";
 import { locationOptions, listLocations } from "../demo/locations";
 // Record the difference from a physical count. Zero is a valid count and can reduce the recorded quantity to zero.
 import { useState } from "react";
-import type { FormEvent } from "react";
 import { ClipboardCheck, Search } from "lucide-react";
 import { useLanguage } from "../i18n/languageHook";
 import ChopsSelect from "../components/ChopsSelect";
 import { useOperations } from "../demo/operationsHook";
-import { itemLabel, matchesItem } from "../demo/operationsHelpers";
+import { itemLabel, findItems } from "../demo/operationsHelpers";
 import "../styles/stock-count.css";
 /** Compara las unidades contadas con el saldo teórico. */
 export default function StockCountPage() {
@@ -27,15 +27,15 @@ export default function StockCountPage() {
   const difference = valid ? Number(count) - current : null;
   const counts = operations.filter((o) => o.kind === "count");
   /** Registra el conteo físico de la variante seleccionada. */
-  function submit(e: FormEvent) {
-    e.preventDefault();
+  const { pending, submit } = useSubmission(async () => {
     setError("");
     setSuccess("");
-    const err = countStock(
+    const err = await countStock(
       sku,
       Number(area),
       count.trim() === "" ? NaN : Number(count),
       note,
+      current,
     );
     if (err) {
       setError(t(err));
@@ -44,7 +44,7 @@ export default function StockCountPage() {
     setSuccess(t("Stock count saved. Difference recorded as unexplained."));
     setCount("");
     setNote("");
-  }
+  });
   return (
     <section className="ops-page">
       <header className="ops-heading">
@@ -59,7 +59,7 @@ export default function StockCountPage() {
         <span className="badge badge-info">{t("Demo Data")}</span>
       </header>
       <div className="ops-columns">
-        <form className="ops-panel ops-form" onSubmit={submit}>
+        <form className="ops-panel ops-form" onSubmit={submit} inert={pending} aria-busy={pending}>
           <h3>{t("New Stock Count")}</h3>
           <label htmlFor="count-search">
             {t("Search product / SKU / barcode")}
@@ -82,8 +82,7 @@ export default function StockCountPage() {
             role="listbox"
             aria-label={t("Products")}
           >
-            {items
-              .filter((i) => matchesItem(i, search))
+            {findItems(items, search)
               .map((i) => (
                 <button
                   type="button"
