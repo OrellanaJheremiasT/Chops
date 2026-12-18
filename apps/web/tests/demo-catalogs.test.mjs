@@ -24,12 +24,12 @@ test("Pages product and location clients keep demo writes within the local catal
     const received = [];
 
     const stop = catalog.watchItems(() => {
-      ;
       received.push(catalog.getItems().map((item) => item.sku));
     });
 
     try {
       const created = await products.createProduct({
+        revision: undefined,
         name: "Agua QA",
         category: "Bebidas",
         price: 4.5,
@@ -66,6 +66,14 @@ test("Pages product and location clients keep demo writes within the local catal
       (await products.updateProduct(created.id, { ...item, price: 3 })).price,
       3,
     );
+    const original = (await products.listProducts()).find(p => p.id === created.id);
+    const edits = await Promise.allSettled([4, 5].map(price =>
+      products.updateProduct(created.id, { ...item, price, revision: original.revision }),
+    ));
+    const saved = edits.find(edit => edit.status === "fulfilled");
+    assert.equal(edits.filter(edit => edit.status === "fulfilled").length, 1);
+    assert.equal(edits.find(edit => edit.status === "rejected").reason.message, "Product has changed");
+    assert.deepEqual((await products.listProducts()).find(p => p.id === created.id), saved.value);
     await products.deleteProduct(created.id);
     assert.ok(
       !(await products.listProducts()).some((p) => p.id === created.id),
