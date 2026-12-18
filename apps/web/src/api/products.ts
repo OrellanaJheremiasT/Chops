@@ -11,6 +11,7 @@ export type ProductVariant = {
 /** Agrupa datos comerciales y variantes bajo un identificador de catálogo. */
 export type Product = {
   id: number;
+  revision?: string;
   name: string;
   category: string;
   price: number;
