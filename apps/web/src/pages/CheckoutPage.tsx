@@ -68,14 +68,17 @@ export default function CheckoutPage() {
 
   const { items, physical, sell } = useOperations();
   const exhibitions = activeLocations().filter(loc => loc.type === "exhibition");
-  const [locationId, setLocationId] = useState(() => String(exhibitions[0]?.id ?? ""));
+  const [selection, setSelection] = useState("");
+  const [cart, setCart] = useState<CartLine[]>([]);
+  const selected = exhibitions.find(loc => String(loc.id) === selection);
+  // Si se desactiva la exhibición, un carrito abierto nunca pasa a otra sucursal.
+  const locationId = String(selected?.id ?? (cart.length ? "" : exhibitions[0]?.id ?? ""));
   const catalog: CatalogItem[] = items.map(item => ({
     ...item,
     priceCents: Math.round(item.price * 100),
     exhibitionStock: physical[item.sku]?.[Number(locationId)] ?? 0,
   }));
   const [search, setSearch] = useState("");
-  const [cart, setCart] = useState<CartLine[]>([]);
 
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cash");
 
@@ -129,6 +132,7 @@ export default function CheckoutPage() {
       return;
     }
 
+    setSelection(locationId);
     setCart((current) => {
       const existing = current.find((item) => item.sku === product.sku);
 
@@ -258,13 +262,13 @@ export default function CheckoutPage() {
           <div className="checkout-panel-heading">
             <div>
               <h3>{t("Product Catalog")}</h3>
-              <p>{t("Branch")}: Main Store</p>
             </div>
           </div>
 
           <label htmlFor="sale-location">{t("Exhibition")}</label>
-          <select id="sale-location" value={locationId} disabled={cart.length > 0}
-            onChange={event => setLocationId(event.target.value)}>
+          <select id="sale-location" value={locationId} disabled={cart.length > 0 || !exhibitions.length}
+            onChange={event => setSelection(event.target.value)}>
+            {!locationId && <option value="">{t("Exhibition unavailable")}</option>}
             {locationOptions().filter(opt => exhibitions.some(loc => String(loc.id) === opt.value))
               .map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
           </select>
@@ -494,7 +498,7 @@ export default function CheckoutPage() {
             <button
               type="submit"
               className="btn btn-primary checkout-confirm"
-              disabled={cart.length === 0}
+              disabled={!locationId || cart.length === 0}
             >
               <CheckCircle2 size={18} />
               {t("Complete Sale")}
@@ -599,7 +603,7 @@ export default function CheckoutPage() {
       )}
 
       <p className="products-note">
-        {t("Demo checkout. Sales and stock changes reset on page reload.")}
+        {t("Demo sales update stock in this browser. Recent receipts are shown during this visit.")}
       </p>
     </section>
   );

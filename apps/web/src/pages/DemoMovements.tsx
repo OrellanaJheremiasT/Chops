@@ -1,3 +1,4 @@
+import { sumUnits } from "../features/reports/operationTotals";
 import { useSubmission } from "../components/useSubmission";
 import { locationOptions, listLocations } from "../demo/locations";
 // Route demo movements through the shared operations ledger so balances and history update together.
@@ -20,7 +21,7 @@ type Kind = "in" | "out" | "transfer";
 /** Presenta el formulario y el historial de movimientos demo. */
 export default function DemoMovements() {
   const { t, language } = useLanguage();
-  const { balances, operations, items, register } = useOperations();
+  const { balances, physical, operations, items, register } = useOperations();
   const [kind, setKind] = useState<Kind>("in");
   const [search, setSearch] = useState("");
   const [sku, setSku] = useState("");
@@ -41,10 +42,7 @@ export default function DemoMovements() {
     (op) => new Date(op.createdAt).toDateString() === today,
   );
   /** Suma las unidades de las operaciones del tipo indicado. */
-  const total = (k: Kind) =>
-    daily
-      .filter((op) => op.kind === k)
-      .reduce((sum, op) => sum + op.quantity, 0);
+  const total = (kind: Kind) => sumUnits(daily.filter(op => op.kind === kind));
   const history = operations.filter((op) => {
     if (!["in", "out", "transfer"].includes(op.kind)) return false;
     const text = [
@@ -203,6 +201,9 @@ export default function DemoMovements() {
                 onChange={(value) => setFrom(value)}
                 options={locationOptions()}
               />
+              {selected && from && (
+                <small>{t("Available Stock")}: {physical[sku]?.[Number(from)] ?? 0}</small>
+              )}
             </>
           )}
           {kind !== "out" && (
@@ -225,6 +226,7 @@ export default function DemoMovements() {
             required
             type="number"
             min="1"
+            max={Number.MAX_SAFE_INTEGER}
             step="1"
             value={quantity}
             onChange={(e) => setQuantity(e.target.value)}

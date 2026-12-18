@@ -82,6 +82,22 @@ class ProductServiceTest {
         );
     }
 
+    @Test
+    void staleEditCannotRestoreAnOlderPrice() {
+        var input = request("BEV-COKE-500");
+        var original = service.create(input);
+        var saved = service.update(original.id(), new ProductRequest(
+                input.name(), input.category(), new BigDecimal("7.50"), input.variants(), original.revision()));
+        var stale = new ProductRequest(
+                input.name(), "Drinks", input.price(), input.variants(), original.revision());
+
+        var error = assertThrows(ResponseStatusException.class, () -> service.update(original.id(), stale));
+
+        assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
+        assertEquals("Product has changed", error.getReason());
+        assertEquals(saved, service.findById(original.id()));
+    }
+
     /** Comprueba la actualización de un producto existente. */
     @Test
     void shouldUpdateProduct() {

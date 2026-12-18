@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 /** The in-memory catalog enforces SKU uniqueness across products after normalizing input. */
 @Service
@@ -65,7 +66,11 @@ public class ProductService {
             long id,
             ProductRequest request
     ) {
-        findById(id);
+        ProductResponse current = findById(id);
+        // Los clientes anteriores pueden omitir la revisión. La web la conserva al editar.
+        if (request.revision() != null && !request.revision().equals(current.revision())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Product has changed");
+        }
 
         ProductResponse updated = toResponse(id, request);
 
@@ -136,7 +141,8 @@ public class ProductService {
                 request.name().trim(),
                 request.category().trim(),
                 request.price(),
-                List.copyOf(variants)
+                List.copyOf(variants),
+                UUID.randomUUID().toString()
         );
     }
 }

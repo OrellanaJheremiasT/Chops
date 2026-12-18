@@ -10,7 +10,8 @@ public record ProductResponse(
     String name,
     String category,
     BigDecimal price,
-    List<VariantResponse> variants
+    List<VariantResponse> variants,
+    String revision
 ) {
 
     /** Identifica la variante del catálogo mediante su SKU normalizado. */

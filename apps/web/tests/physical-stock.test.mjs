@@ -19,3 +19,19 @@ test("dos almacenes independientes conservan unidades e historial incluso al rec
   assert.equal(typeof run(next, action), "string");
   assert.deepEqual(next, before);
 });
+
+test("el límite global rechaza entradas imprecisas y permite trasladar el saldo máximo", () => {
+  const locations = [1, 2].map(id => ({ id, type: "warehouse", active: true }));
+  const run = (state, action) => move(state, action, locations, new Set(["QA", "B"]), "2026-12-18", "MOV-1");
+  const empty = { version: 2, balances: {}, operations: [] };
+  const max = Number.MAX_SAFE_INTEGER;
+  const stock = run(empty, { kind: "in", sku: "QA", quantity: max, to: 1 });
+  const before = structuredClone(stock);
+  for (const sku of ["QA", "B"]) {
+    assert.equal(run(stock, { kind: "in", sku, quantity: 2, to: 2 }), "Stock quantity limit exceeded.");
+    assert.deepEqual(stock, before);
+  }
+  const moved = run(stock, { kind: "transfer", sku: "QA", quantity: 1, from: 1, to: 2 });
+  assert.deepEqual(moved.balances.QA, { 1: max - 1, 2: 1 });
+  assert.equal(moved.operations.length, 2);
+});

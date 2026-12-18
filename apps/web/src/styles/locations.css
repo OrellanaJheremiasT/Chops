@@ -116,3 +116,25 @@
 .btn-danger:hover {
   opacity: 0.85;
 }
+
+.location-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-inline-start: auto;
+}
+
+@media (max-width: 520px) {
+  .location-toolbar-actions {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    width: 100%;
+    gap: 8px;
+  }
+
+  .location-toolbar-actions .btn {
+    padding-inline: 8px;
+    font-size: 13px;
+  }
+}

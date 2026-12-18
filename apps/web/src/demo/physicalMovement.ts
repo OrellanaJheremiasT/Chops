@@ -21,6 +21,16 @@ export function move(stock: LocatedStock, action: StockAction, active: StorageLo
   if ((kind !== "in" && !from) || (kind !== "out" && !to)) return "Choose valid locations.";
   if (from && to && from.id === to.id) return "Source and destination must be different.";
 
+  // Una transferencia conserva el total. Solo una entrada puede excederlo.
+  if (kind === "in") {
+    let capacity = Number.MAX_SAFE_INTEGER - quantity;
+    for (const balances of Object.values(stock.balances)) {
+      for (const units of Object.values(balances)) {
+        capacity -= units ?? 0;
+        if (capacity < 0) return "Stock quantity limit exceeded.";
+      }
+    }
+  }
   const row = { ...stock.balances[sku] };
   if (from) {
     const available = row[from.id] ?? 0;

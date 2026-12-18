@@ -1,5 +1,5 @@
 // Report periods filter the demo ledger. A saved closing captures a copy of the period's operations and the stock snapshot.
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Download,
   Printer,
@@ -17,26 +17,15 @@ import { useOperations } from "../demo/operationsHook";
 
 import type { Operation } from "../demo/OperationsContext";
 
+import { useSubmission } from "../components/useSubmission";
+import { readClosings, saveClosing, watchClosings, type Closing } from "../features/reports/closings";
+import { lossAmount, sumUnits } from "../features/reports/operationTotals";
 import { downloadCSV, downloadJSON, type CsvValue } from "../features/reports/exportFiles";
 
 import "../styles/reports.css";
 
 /** Identifica el intervalo temporal seleccionado para el reporte. */
 type Period = "week" | "month" | "custom" | "all";
-
-
-/** Conserva los datos capturados al cerrar el período. */
-type Closing = {
-  id: string;
-  name: string;
-  start: string;
-  end: string;
-  createdAt: string;
-  operations: Operation[];
-  stockSnapshot: Record<string, { exhibition: number; warehouse: number }>;
-};
-
-const CLOSINGS_KEY = "chops-report-closings-v1";
 
 // Build a local calendar key so report boundaries match the dates selected in the browser.
 /** Convierte la fecha local en una clave de calendario. */
@@ -60,18 +49,6 @@ function monthStart() {
   return dateKey(new Date(now.getFullYear(), now.getMonth(), 1));
 }
 
-/** Recupera los cierres guardados en el navegador. */
-function readClosings(): Closing[] {
-  try {
-    const raw = localStorage.getItem(CLOSINGS_KEY);
-    if (!raw) return [];
-    const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as Closing[]) : [];
-  } catch {
-    return [];
-  }
-}
-
 /** Resume y exporta la actividad del período seleccionado. */
 export default function ReportsPage() {
   const { t, language } = useLanguage();
@@ -82,7 +59,8 @@ export default function ReportsPage() {
   const [end, setEnd] = useState(() => dateKey(new Date()));
   const [closingName, setClosingName] = useState("");
 
-  const [closings, setClosings] = useState<Closing[]>(readClosings);
+  const [closings, setClosings] = useState(readClosings);
+  useEffect(() => watchClosings(() => setClosings(readClosings())), []);
 
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -107,23 +85,13 @@ export default function ReportsPage() {
     const byType = (kind: Operation["kind"]) =>
       periodOps.filter((op) => op.kind === kind);
 
-    const received = byType("in").reduce((sum, op) => sum + op.quantity, 0);
-
-    const dispatched = byType("out").reduce((sum, op) => sum + op.quantity, 0);
-
+    const received = sumUnits(byType("in"));
+    const dispatched = sumUnits(byType("out"));
     const transfers = byType("transfer").length;
-
     const losses = byType("loss");
-    const lossUnits = losses.reduce((sum, op) => sum + op.quantity, 0);
-
-    const lossCost = losses.reduce(
-      (sum, op) => sum + op.quantity * (items.find((item) => item.sku === op.sku)?.cost ?? 0),
-      0,
-    );
-
-    const shortages = byType("count")
-      .filter((op) => (op.counted ?? 0) < (op.previous ?? 0))
-      .reduce((sum, op) => sum + op.quantity, 0);
+    const lossUnits = sumUnits(losses);
+    const lossCost = lossAmount(losses, items);
+    const shortages = sumUnits(byType("count").filter(op => (op.counted ?? 0) < (op.previous ?? 0)));
 
     return {
       received,
@@ -232,12 +200,12 @@ export default function ReportsPage() {
       ["Metric", "Value", "Unit"],
       [
         ["Operations", periodOps.length, "records"],
-        ["Stock received", stats.received, "units"],
-        ["Stock dispatched", stats.dispatched, "units"],
+        ["Stock received", String(stats.received), "units"],
+        ["Stock dispatched", String(stats.dispatched), "units"],
         ["Transfers", stats.transfers, "operations"],
-        ["Loss units", stats.lossUnits, "units"],
+        ["Loss units", String(stats.lossUnits), "units"],
         ["Estimated loss cost", stats.lossCost, "PEN"],
-        ["Unexplained shortages", stats.shortages, "units"],
+        ["Unexplained shortages", String(stats.shortages), "units"],
         ["Current stock", currentStock, "units"],
       ],
     );
@@ -249,7 +217,7 @@ export default function ReportsPage() {
   }
 
   /** Guarda una copia del resumen del período. */
-  function createClosing() {
+  const { pending, submit: createClosing } = useSubmission(async () => {
     setMessage("");
     setError("");
 
@@ -258,35 +226,28 @@ export default function ReportsPage() {
       return;
     }
 
-    if (
-      closings.some((closing) => closing.start === start && closing.end === end)
-    ) {
-      setError(t("This period has already been closed."));
-      return;
-    }
-
-    const closing: Closing = {
-      id: crypto.randomUUID(),
-      name: closingName.trim() || `${start} — ${end}`,
-      start,
-      end,
-      createdAt: new Date().toISOString(),
-      operations: structuredClone(periodOps),
-      stockSnapshot: structuredClone(balances),
-    };
-
-    const updated = [closing, ...closings];
-
     try {
-      localStorage.setItem(CLOSINGS_KEY, JSON.stringify(updated));
-
-      setClosings(updated);
+      const closing: Closing = {
+        id: crypto.randomUUID(),
+        name: closingName.trim() || `${start} — ${end}`,
+        start,
+        end,
+        createdAt: new Date().toISOString(),
+        operations: periodOps,
+        stockSnapshot: balances,
+      };
+      const saved = await saveClosing(closing);
+      setClosings(readClosings());
+      if (!saved) {
+        setError(t("This period has already been closed."));
+        return;
+      }
       setClosingName("");
       setMessage(t("Close saved."));
     } catch {
       setError(t("Unable to save the closing."));
     }
-  }
+  });
 
   const cards = [
     {
@@ -311,7 +272,7 @@ export default function ReportsPage() {
     },
     {
       label: "Estimated loss cost",
-      value: `S/ ${stats.lossCost.toFixed(2)}`,
+      value: `S/ ${stats.lossCost}`,
       icon: AlertTriangle,
     },
     {
@@ -505,6 +466,7 @@ export default function ReportsPage() {
 
           <button
             type="button"
+            disabled={!closings}
             onClick={() =>
               downloadJSON("chops-demo-backup.json", {
                 app: "Chops",
@@ -545,7 +507,8 @@ export default function ReportsPage() {
             <input
               value={closingName}
               maxLength={80}
-              placeholder="October 2026"
+              disabled={pending}
+              placeholder={new Date().toLocaleDateString(locale, { month: "long", year: "numeric" })}
               onChange={(e) => setClosingName(e.target.value)}
             />
           </label>
@@ -553,7 +516,7 @@ export default function ReportsPage() {
           <button
             type="button"
             className="btn btn-primary"
-            disabled={period === "all" || !validPeriod}
+            disabled={pending || !closings || period === "all" || !validPeriod}
             onClick={createClosing}
           >
             {t("Close selected period")}
@@ -575,7 +538,13 @@ export default function ReportsPage() {
         <div className="reports-history">
           <h4>{t("Closing history")}</h4>
 
-          {closings.length === 0 ? (
+          {!closings ? (
+            <p className="reports-error" role="alert">
+              {language === "es"
+                ? "No se pudo leer el historial de cierres. Revisa el almacenamiento del navegador."
+                : "Could not read closing history. Check browser storage."}
+            </p>
+          ) : closings.length === 0 ? (
             <p className="reports-footnote">{t("No closings yet.")}</p>
           ) : (
             closings.map((closing) => (

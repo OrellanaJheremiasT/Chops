@@ -1,6 +1,5 @@
 import { ApiError } from "../api/client";
 import { stock, withStockLock } from "./stockLedger";
-// Demo catalog writes affect this tab's in-memory copy. They do not change the seed items used by other demos.
 import type { Product, ProductInput } from "../api/products";
 import { demoItems } from "./catalog";
 import type { Item } from "./catalog";
@@ -47,6 +46,7 @@ function isProduct(value: unknown): value is Product {
   return (
     "id" in value && typeof value.id === "number" &&
     Number.isSafeInteger(value.id) && value.id > 0 &&
+    (!("revision" in value) || typeof value.revision === "string") &&
     "name" in value && typeof value.name === "string" &&
     "category" in value && typeof value.category === "string" &&
     "price" in value && typeof value.price === "number" &&
@@ -64,7 +64,7 @@ function isProduct(value: unknown): value is Product {
 }
 
 /** Recupera el catálogo demo junto con las variantes creadas en visitas anteriores. */
-function loadProducts(raw: string | null): Product[] {
+function loadProducts(raw: string | null): Product[] | null {
   if (raw !== null) {
     try {
       const data: unknown = JSON.parse(raw);
@@ -79,15 +79,25 @@ function loadProducts(raw: string | null): Product[] {
         }
       }
     } catch {
-      // Un catálogo ilegible se recupera con los productos de muestra.
+      // Se conserva el original hasta recuperar los datos del navegador.
     }
+    return null;
   }
   return buildDemoProducts();
 }
 
 let saved = readStorage(catalogKey);
-let products = loadProducts(saved);
-let nextId = products.reduce((max, p) => Math.max(max, p.id), 0) + 1;
+let catalog = loadProducts(saved);
+let nextId = nextProductId();
+
+function nextProductId() {
+  return 1 + (catalog ?? []).reduce((max, product) => Math.max(max, product.id), 0);
+}
+
+function requireCatalog(): Product[] {
+  if (!catalog) throw new Error("Invalid demo catalog");
+  return catalog;
+}
 
 /** Convierte cada variante editable en un artículo de inventario y caja. */
 function toItems(catalog: Product[]): Item[] {
@@ -104,15 +114,15 @@ function toItems(catalog: Product[]): Item[] {
   );
 }
 
-let items = toItems(products);
+let items = toItems(catalog ?? []);
 
 /** Devuelve la misma referencia hasta que cambie el catálogo. */
 export function getItems(): Item[] {
   const raw = readStorage(catalogKey);
   if (raw !== saved) {
-    products = loadProducts(raw);
-    nextId = Math.max(nextId, 1 + products.reduce((max, p) => Math.max(max, p.id), 0));
-    items = toItems(products);
+    catalog = loadProducts(raw);
+    nextId = Math.max(nextId, nextProductId());
+    items = toItems(catalog ?? []);
     saved = raw;
   }
   return items;
@@ -136,7 +146,7 @@ function save(next: Product[]) {
   const raw = JSON.stringify(next);
   localStorage.setItem(catalogKey, raw);
   saved = raw;
-  products = next;
+  catalog = next;
   items = toItems(next);
   for (const listener of listeners) listener();
 }
@@ -144,15 +154,20 @@ function save(next: Product[]) {
 /** Entrega copias para que el formulario no modifique el catálogo al editar. */
 export function listProducts(): Product[] {
   getItems();
-  return structuredClone(products);
+  return structuredClone(requireCatalog());
 }
 
 /** Normaliza SKU y protege las referencias históricas antes de publicar el catálogo. */
 function checked(input: ProductInput, id?: number): ProductInput {
-  const variants = input.variants.map(v => ({ ...v, sku: v.sku.trim().toUpperCase(), name: v.name.trim(), ...(v.barcode ? { barcode: v.barcode.trim() } : {}) }));
+  const variants = input.variants.map(v => ({
+    sku: v.sku.trim().toUpperCase(),
+    name: v.name.trim(),
+    ...(v.barcode !== undefined ? { barcode: v.barcode.trim() } : {}),
+  }));
   const category = input.category.trim().replace(/\s+/g, " ");
+  const products = requireCatalog();
   const existing = products.find(p => p.category.toLowerCase() === category.toLowerCase());
-  const next = { ...input, name: input.name.trim(), category: existing?.category ?? category, variants };
+  const next = { name: input.name.trim(), price: input.price, category: existing?.category ?? category, variants };
   if (!isProduct({ ...next, id: id ?? nextId }) || !next.name || !next.category ||
       next.name.length > 150 || next.category.length > 100 || variants.length > 100 ||
       !variants.every(v => v.name && v.name.length <= 100 && v.sku.length <= 64) ||
@@ -161,19 +176,22 @@ function checked(input: ProductInput, id?: number): ProductInput {
   }
   const others = products.filter(p => p.id !== id).flatMap(p => p.variants);
   const skus = new Set(others.map(v => v.sku));
-  const codes = new Set(others.map(v => v.barcode).filter(Boolean));
+  const codes = new Set(others.map(v => v.barcode?.trim().toUpperCase()).filter(Boolean));
   for (const v of variants) {
     if (skus.has(v.sku)) throw new ApiError(409, "SKU already exists: " + v.sku);
-    if (v.barcode && codes.has(v.barcode)) throw new ApiError(409, "Barcode already exists: " + v.barcode);
+    const code = v.barcode?.toUpperCase();
+    if (codes.has(v.sku) || (code && (codes.has(code) || skus.has(code)))) {
+      throw new ApiError(409, "Barcode already exists: " + (codes.has(v.sku) ? v.sku : code));
+    }
     skus.add(v.sku);
-    if (v.barcode) codes.add(v.barcode);
+    if (code) codes.add(code);
   }
   protectVariants(id, variants.map(v => v.sku));
   return next;
 }
 
 function protectVariants(id: number | undefined, keep: string[]) {
-  const previous = products.find(p => p.id === id);
+  const previous = requireCatalog().find(p => p.id === id);
   for (const { sku } of previous?.variants ?? []) {
     if (keep.includes(sku)) continue;
     const ledger = stock();
@@ -184,16 +202,22 @@ function protectVariants(id: number | undefined, keep: string[]) {
 
 /** Asigna un identificador al nuevo producto y publica sus variantes. */
 export function createProduct(input: ProductInput): Product {
-  const product = { ...checked(input), id: nextId++ };
-  save([...products, product]);
+  const product = { ...checked(input), id: nextId, revision: crypto.randomUUID() };
+  save([...requireCatalog(), product]);
+  nextId++;
   return structuredClone(product);
 }
 
 /** Sustituye el producto identificado y actualiza los artículos derivados. */
 export function updateProduct(id: number, input: ProductInput): Product {
-  if (!products.some(p => p.id === id)) throw new Error("Product not found");
+  const products = requireCatalog();
+  const current = products.find(p => p.id === id);
+  if (!current) throw new ApiError(404, "Product not found");
+  if (input.revision !== undefined && input.revision !== (current.revision ?? "initial")) {
+    throw new ApiError(409, "Product has changed");
+  }
 
-  const product = { ...checked(input, id), id };
+  const product = { ...checked(input, id), id, revision: crypto.randomUUID() };
   save(products.map(p => p.id === id ? product : p));
   return structuredClone(product);
 }
@@ -201,12 +225,13 @@ export function updateProduct(id: number, input: ProductInput): Product {
 /** Retira el producto y sus variantes de los selectores demo. */
 export function deleteProduct(id: number): void {
   protectVariants(id, []);
-  save(products.filter(p => p.id !== id));
+  save(requireCatalog().filter(p => p.id !== id));
 }
 
 export function editCatalog<T>(change: () => T): Promise<T> {
   return withStockLock(() => {
     getItems();
+    if (saved !== localStorage.getItem(catalogKey)) throw new Error("Product catalog changed");
     return change();
   });
 }

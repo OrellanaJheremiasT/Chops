@@ -1,3 +1,4 @@
+import { formatCents, sumUnits } from "../features/reports/operationTotals";
 import { Link } from "react-router-dom";
 import { lowStockThreshold, thresholdKey } from "../features/inventory/lowStock";
 import { listBranches, listLocations } from "../demo/locations";
@@ -49,11 +50,9 @@ export default function DashboardPage() {
   const unexplained = operations.filter(
     (o) => o.kind === "count" && (o.counted ?? 0) < (o.previous ?? 0),
   );
-  const lossUnits = loss.reduce((s, o) => s + o.quantity, 0);
-  const shrinkUnits = unexplained.reduce((s, o) => s + o.quantity, 0);
-  const theft = loss
-    .filter((o) => o.reason.startsWith("Confirmed Theft"))
-    .reduce((s, o) => s + o.quantity, 0);
+  const lossUnits = sumUnits(loss);
+  const shrinkUnits = sumUnits(unexplained);
+  const theft = sumUnits(loss.filter(op => op.reason.startsWith("Confirmed Theft")));
   const bySku = [...items]
     .map((i) => ({
       item: i,
@@ -64,7 +63,9 @@ export default function DashboardPage() {
     .sort((a, b) => b.qty - a.qty);
   const sales = operations.filter(op => op.kind === "out" && (op.receiptId === undefined ? /^CH-\d+$/.test(op.reason) : Boolean(op.receiptId)));
   const receipts = new Set(sales.map(op => op.reason));
-  const revenue = sales.reduce((sum, op) => sum + (op.unitCents ?? 0) * op.quantity, 0);
+  const revenue = sales.reduce(
+    (sum, op) => sum + BigInt(op.unitCents ?? 0) * BigInt(op.quantity), 0n,
+  );
   const missingPrice = sales.some(op => op.unitCents === undefined);
   const ranked = items.map(item => ({
     item, qty: sales.filter(op => op.sku === item.sku).reduce((sum, op) => sum + op.quantity, 0),
@@ -110,7 +111,7 @@ export default function DashboardPage() {
           />
         </div>
       </div>
-      <div className="dash-filter">
+      <div className="dash-filter dash-threshold">
         <label htmlFor="dash-low">{language === "es" ? "Umbral de stock bajo" : "Low-stock threshold"}</label>
         <input id="dash-low" type="number" min="1" step="1" value={threshold} onChange={e => {
           const n = e.target.valueAsNumber;
@@ -138,7 +139,7 @@ export default function DashboardPage() {
             {t("Sales")}
           </div>
           <div className="stat-value">
-            {missingPrice ? "—" : "S/ " + (revenue / 100).toFixed(2)}
+            {missingPrice ? "—" : "S/ " + formatCents(revenue)}
           </div>
         </article>}
         {visible.includes("Transactions") && <article className="stat">
@@ -183,7 +184,7 @@ export default function DashboardPage() {
       <div className="dash-panels">
         <section className="dash-panel">
           <h3>{t("Sales trend")} · {t("Units")}</h3>
-          <div className="dash-bars" style={{ overflowX: "auto" }}>
+          <div className="dash-bars">
             {days.map(({ date, units }) => <div className="dash-bar-col" key={date.getTime()}>
               <span>{units}</span><div style={{ height: Math.round(units / peak * 150) }} />
               <small>{date.toLocaleDateString(language === "es" ? "es-PE" : "en-US", { day: "numeric", month: "numeric" })}</small>
@@ -212,7 +213,7 @@ export default function DashboardPage() {
                 </strong>
               </div>
             ))}
-          {lossUnits === 0 && (
+          {lossUnits === 0n && (
             <p className="ops-empty">{t("No loss reports yet.")}</p>
           )}
         </section>
@@ -223,9 +224,7 @@ export default function DashboardPage() {
               <div className="dash-ranking" key={reason}>
                 <span>{t(reason)}</span>
                 <strong>
-                  {loss
-                    .filter((o) => o.reason.startsWith(reason))
-                    .reduce((s, o) => s + o.quantity, 0)}
+                  {sumUnits(loss.filter(op => op.reason.startsWith(reason)))}
                 </strong>
               </div>
             ),

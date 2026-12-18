@@ -15,11 +15,12 @@ import {
 import type { Product, ProductInput, ProductVariant } from "../api/products";
 import { useAppDialog } from "../components/dialog/dialogContext";
 import { useToast } from "../components/toastContext";
+import { matchesCode } from "../demo/operationsHelpers";
 import { useOperations } from "../demo/operationsHook";
 import { useLanguage } from "../i18n/languageHook";
 
 /** El identificador es nulo mientras el producto todavía es un borrador. */
-type ProductDraft = ProductInput & { id: number | null };
+type ProductDraft = Omit<ProductInput, "price"> & { id: number | null; price: string };
 
 /** Prepara la primera variante del formulario de alta. */
 function blankProduct(): ProductDraft {
@@ -27,29 +28,28 @@ function blankProduct(): ProductDraft {
     id: null,
     name: "",
     category: "",
-    price: 0,
+    price: "",
     variants: [{ sku: "", name: "" }],
   };
-}
-
-/** Extrae los códigos informados y conserva los ceros iniciales. */
-function barcodes(variants: ProductVariant[]): string[] {
-  return variants.flatMap((variant) => {
-    const code = variant.barcode?.trim();
-    return code ? [code] : [];
-  });
 }
 
 /** Traduce los errores del catálogo al idioma de la pantalla. */
 function errorMessage(error: unknown, spanish: boolean): string {
   if (error instanceof ApiError) {
+    if (error.status === 409 && error.message === "Product has changed") {
+      return spanish
+        ? "El producto cambió. Cierra el formulario y vuelve a abrirlo para revisar los cambios."
+        : "This product changed. Close and reopen the form to review the latest values.";
+    }
     if (error.status === 409 && error.message.includes("inventory history")) {
       return spanish
         ? "El historial de inventario requiere conservar este producto y sus SKU registrados."
         : "Inventory history requires keeping this product and its recorded SKUs.";
     }
     if (error.status === 409 && error.message.startsWith("Barcode already exists:")) {
-      return spanish ? "El código de barras ya pertenece a otra variante." : error.message;
+      return spanish
+        ? "Otra variante ya usa ese identificador como SKU o código de barras."
+        : "Another variant already uses that SKU or barcode.";
     }
     if (error.status === 409) {
       return spanish
@@ -200,10 +200,11 @@ export default function ProductsPage() {
   const threshold = lowStockThreshold();
   const query = search.trim().toLowerCase();
   const categories = [...new Set(products.map(p => p.category))].sort();
-  const scoped = products.filter(p => !category || p.category === category);
-  const exact = query && scoped.find(p => p.variants.some(v => v.sku.toLowerCase() === query ||
-    (productsDemoMode && v.barcode?.toLowerCase() === query)));
-  const filteredProducts = exact ? [exact] : scoped.filter(
+  const selectedCategory = categories.includes(category) ? category : "";
+  const scoped = products.filter(p => !selectedCategory || p.category === selectedCategory);
+  const code = search.trim().toUpperCase();
+  const exact = code ? scoped.filter(p => p.variants.some(v => matchesCode(v, code))) : [];
+  const filteredProducts = exact.length ? exact : scoped.filter(
     (product) =>
       product.name.toLowerCase().includes(query) ||
       product.category.toLowerCase().includes(query) ||
@@ -263,6 +264,8 @@ export default function ProductsPage() {
     setFormError("");
     setEditing({
       ...product,
+      price: String(product.price),
+      revision: product.revision ?? (productsDemoMode ? "initial" : undefined),
       variants: product.variants.map((variant) => ({ ...variant })),
     });
   }
@@ -291,9 +294,10 @@ export default function ProductsPage() {
     if (!editing || working) return;
 
     const payload: ProductInput = {
+      ...(editing.revision ? { revision: editing.revision } : {}),
       name: editing.name.trim(),
       category: editing.category.trim(),
-      price: editing.price,
+      price: Number(editing.price),
       variants: editing.variants.map((variant) => ({
         sku: variant.sku.trim().toUpperCase(),
         name: variant.name.trim(),
@@ -304,6 +308,7 @@ export default function ProductsPage() {
     if (
       !payload.name ||
       !payload.category ||
+      !editing.price.trim() ||
       payload.variants.length === 0 ||
       payload.variants.some((variant) => !variant.sku || !variant.name)
     ) {
@@ -311,11 +316,11 @@ export default function ProductsPage() {
       return;
     }
 
-    const cents = payload.price * 100;
     if (
       !Number.isFinite(payload.price) ||
       payload.price < 0 ||
-      Math.abs(cents - Math.round(cents)) > 1e-6
+      payload.price >= 10 ** 10 ||
+      Number(payload.price.toFixed(2)) !== payload.price
     ) {
       setFormError(
         spanish
@@ -355,23 +360,6 @@ export default function ProductsPage() {
         );
         return;
       }
-
-      const codes = barcodes(payload.variants);
-      const usedCodes = new Set(
-        others.flatMap((product) => barcodes(product.variants)),
-      );
-
-      if (
-        new Set(codes).size !== codes.length ||
-        codes.some((code) => usedCodes.has(code))
-      ) {
-        setFormError(
-          spanish
-            ? "Cada código de barras debe identificar una sola variante."
-            : "Each barcode must identify a single variant.",
-        );
-        return;
-      }
     }
 
     setWorking(true);
@@ -398,6 +386,9 @@ export default function ProductsPage() {
         "success",
       );
     } catch (error) {
+      if (error instanceof ApiError && (error.status === 404 || error.message === "Product has changed")) {
+        reloadProducts();
+      }
       setFormError(errorMessage(error, spanish));
     } finally {
       setWorking(false);
@@ -467,8 +458,9 @@ export default function ProductsPage() {
       </div>
 
       <div className="products-toolbar">
-        <label>{t("Category")}
-          <select value={category} onChange={e => setCategory(e.target.value)}>
+        <label className="products-category">
+          {t("Category")}
+          <select value={selectedCategory} onChange={e => setCategory(e.target.value)}>
             <option value="">{spanish ? "Todas" : "All"}</option>
             {categories.map(c => <option key={c} value={c}>{t(c)}</option>)}
           </select>
@@ -563,7 +555,7 @@ export default function ProductsPage() {
                   <td>{product.category}</td>
                   <td>
                     <div className="product-variants">
-                      {product.variants.filter(v => !exact || v.sku.toLowerCase() === query || v.barcode?.toLowerCase() === query).map((variant) => (
+                      {product.variants.filter(v => !exact.length || matchesCode(v, code)).map((variant) => (
                         <span key={variant.sku}>
                           {variant.name}: <code>{variant.sku}</code>
                           {productsDemoMode && variant.barcode && (
@@ -727,12 +719,13 @@ export default function ProductsPage() {
                 id="product-price"
                 type="number"
                 min="0"
+                max="9999999999.99"
                 step="0.01"
                 value={editing.price}
                 onChange={(event) =>
                   setEditing({
                     ...editing,
-                    price: Number(event.target.value),
+                    price: event.target.value,
                   })
                 }
                 disabled={working}

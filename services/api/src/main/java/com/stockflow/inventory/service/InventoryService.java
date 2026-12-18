@@ -34,6 +34,9 @@ import com.stockflow.locations.service.LocationService;
 @Service
 public class InventoryService {
 
+    // Todos los saldos y sus sumas deben ser exactos al leer el JSON en JavaScript.
+    private static final long MAX_STOCK = 9_007_199_254_740_991L;
+
     private final ProductService products;
     private final LocationService locations;
 
@@ -199,9 +202,11 @@ public class InventoryService {
                 ? 0
                 : balances.getOrDefault(toKey, 0L);
 
-        if (toKey != null
-                && toBefore > Long.MAX_VALUE - quantity) {
-            throw conflict("Stock quantity limit exceeded");
+        if (request.kind() == MovementRequest.Kind.IN) {
+            long total = balances.values().stream().mapToLong(Long::longValue).sum();
+            if (quantity > MAX_STOCK - total) {
+                throw conflict("Stock quantity limit exceeded");
+            }
         }
 
         // All validations finish before modifying either balance.
@@ -230,14 +235,16 @@ public class InventoryService {
         return movement;
     }
 
-    /** Comprueba que el SKU pueda salir de la ubicación activa en la cantidad solicitada. */
-    public synchronized void requireStock(String sku, long locationId, long quantity) {
+    /** La caja solo descuenta de exhibición. Los movimientos admiten también almacenes. */
+    public synchronized void requireSaleStock(String sku, long locationId, long quantity) {
         if (quantity <= 0) {
             throw badRequest("Quantity must be positive");
         }
 
         requireSku(sku);
-        requireActive(locationId);
+        if (!requireActive(locationId).type().equals("exhibition")) {
+            throw conflict("Sale location must be an exhibition");
+        }
         availableStock(new StockKey(sku, locationId), quantity);
     }
 
@@ -264,7 +271,7 @@ public class InventoryService {
     }
 
     /** Comprueba la actividad de la ubicación y de la sucursal asociada. */
-    private void requireActive(long locationId) {
+    private LocationResponse requireActive(long locationId) {
         LocationResponse location = locations.findLocation(locationId);
 
         if (!location.active()) {
@@ -276,6 +283,7 @@ public class InventoryService {
                         location.branchId()).active()) {
             throw conflict("Branch is inactive");
         }
+        return location;
     }
 
     // History keeps protecting a SKU after its remaining stock reaches zero.

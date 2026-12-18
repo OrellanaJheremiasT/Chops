@@ -1,5 +1,5 @@
 // Coordinate branch and location forms while keeping required-area checks consistent with the rules enforced by the selected data source.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 
 import {
@@ -50,7 +50,9 @@ function describeError(error: unknown, spanish: boolean): string {
     if (error.status === 409 && error.message === "Cannot deactivate a location with stock") {
       return spanish ? "Traslada las existencias antes de desactivar la ubicación." : error.message;
     }
-    if (error.status === 409 && error.message === "Location has stock or movement history") {
+    if (error.status === 409 && (error.message.includes("inventory history") ||
+        error.message === "Location has stock or movement history" ||
+        error.message === "Cannot change location type or branch after stock movements")) {
       return spanish ? "La ubicación tiene existencias o movimientos registrados." : error.message;
     }
     if (error.status === 409) {
@@ -72,6 +74,11 @@ function describeError(error: unknown, spanish: boolean): string {
     }
   }
 
+  if (locationsDemoMode) {
+    return spanish
+      ? "No se pudo acceder a las ubicaciones demo. Revisa el almacenamiento del navegador."
+      : "Could not access demo locations. Check browser storage.";
+  }
   return spanish
     ? "No se pudo completar la operación. Comprueba Spring Boot."
     : "Request failed. Check that Spring Boot is running.";
@@ -113,7 +120,19 @@ export default function LocationsPage() {
 
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [loadError, setLoadError] = useState("");
+  const [loadFailure, setLoadFailure] = useState<unknown>(null);
+  const loadError = loadFailure ? describeError(loadFailure, spanish) : "";
+  const [version, setVersion] = useState(0);
+  const formRef = useRef<HTMLDialogElement>(null);
+  const formOpen = Boolean(editingBranch || editingLocation);
+
+  useLayoutEffect(() => {
+    const form = formRef.current;
+    if (!formOpen || !form) return;
+    form.showModal();
+    form.querySelector("input")?.focus();
+    return () => form.close();
+  }, [formOpen]);
 
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState(false);
@@ -133,7 +152,7 @@ export default function LocationsPage() {
       })
       .catch((cause: unknown) => {
         if (!controller.signal.aborted) {
-          setLoadError(describeError(cause, language === "es"));
+          setLoadFailure(cause);
         }
       })
       .finally(() => {
@@ -143,34 +162,13 @@ export default function LocationsPage() {
       });
 
     return () => controller.abort();
-  }, [language]);
+  }, [version]);
 
-  /** Actualiza las listas de sucursales y ubicaciones. */
-  async function refreshData() {
-    const [loadedBranches, loadedLocations] = await Promise.all([
-      listBranches(),
-      listLocations(),
-    ]);
-
-    setBranches(loadedBranches);
-    setLocations(loadedLocations);
-    setLoadError("");
-  }
-
-  /** Vuelve a solicitar los datos de la página. */
-  async function reload() {
-    if (loading || working) return;
-
+  /** Todas las lecturas usan el mismo efecto cancelable, incluso después de guardar. */
+  function reload() {
     setLoading(true);
-    setLoadError("");
-
-    try {
-      await refreshData();
-    } catch (cause) {
-      setLoadError(describeError(cause, spanish));
-    } finally {
-      setLoading(false);
-    }
+    setLoadFailure(null);
+    setVersion(current => current + 1);
   }
 
   const filteredBranches = useMemo(() => {
@@ -273,11 +271,7 @@ export default function LocationsPage() {
       setNotice(t("Branch saved successfully."));
       notify(t("Branch saved successfully."), "success");
 
-      try {
-        await refreshData();
-      } catch (cause) {
-        setLoadError(describeError(cause, spanish));
-      }
+      reload();
     } catch (cause) {
       setError(describeError(cause, spanish));
     } finally {
@@ -365,11 +359,7 @@ export default function LocationsPage() {
       setNotice(t("Location saved successfully."));
       notify(t("Location saved successfully."), "success");
 
-      try {
-        await refreshData();
-      } catch (cause) {
-        setLoadError(describeError(cause, spanish));
-      }
+      reload();
     } catch (cause) {
       setError(describeError(cause, spanish));
     } finally {
@@ -399,7 +389,6 @@ export default function LocationsPage() {
 
     setWorking(true);
     setNotice("");
-    setLoadError("");
     try {
       await deleteBranch(branch.id);
       notify(
@@ -408,10 +397,9 @@ export default function LocationsPage() {
           : `Branch "${branch.name}" deleted.`,
         "success",
       );
-      await refreshData();
+      reload();
     } catch (cause) {
       const message = describeError(cause, spanish);
-      setLoadError(message);
       notify(message, "error");
     } finally {
       setWorking(false);
@@ -453,7 +441,6 @@ export default function LocationsPage() {
 
     setWorking(true);
     setNotice("");
-    setLoadError("");
     try {
       await deleteLocation(location.id);
       notify(
@@ -462,10 +449,9 @@ export default function LocationsPage() {
           : `Location "${location.name}" deleted.`,
         "success",
       );
-      await refreshData();
+      reload();
     } catch (cause) {
       const message = describeError(cause, spanish);
-      setLoadError(message);
       notify(message, "error");
     } finally {
       setWorking(false);
@@ -560,25 +546,27 @@ export default function LocationsPage() {
             />
           </div>
 
-          <button
-            type="button"
-            className="btn btn-secondary"
-            disabled={loading || working}
-            onClick={reload}
-          >
-            <RefreshCcw size={16} />
-            {spanish ? "Actualizar" : "Refresh"}
-          </button>
+          <div className="location-toolbar-actions">
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={loading || working}
+              onClick={reload}
+            >
+              <RefreshCcw size={16} />
+              {spanish ? "Actualizar" : "Refresh"}
+            </button>
 
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={loading || working || Boolean(loadError)}
-            onClick={() => (tab === "branches" ? openBranch() : openLocation())}
-          >
-            <Plus size={17} />
-            {t(tab === "branches" ? "Add Branch" : "Add Location")}
-          </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={loading || working || Boolean(loadError)}
+              onClick={() => (tab === "branches" ? openBranch() : openLocation())}
+            >
+              <Plus size={17} />
+              {t(tab === "branches" ? "Add Branch" : "Add Location")}
+            </button>
+          </div>
         </div>
 
         {notice && (
@@ -802,20 +790,25 @@ export default function LocationsPage() {
 
         <p className="products-note">
           {locationsDemoMode
-            ? t("Demo data. Changes reset when the page is reloaded.")
+            ? t("Demo locations are saved in this browser.")
             : spanish
-              ? "Los datos se guardan temporalmente en Spring Boot. Inventory aún no está conectado a estas ubicaciones."
-              : "Data is stored temporarily in Spring Boot. Inventory is not connected to these locations yet."}
+              ? "Inventario usa estas ubicaciones. Los datos se reinician al reiniciar la API."
+              : "Inventory uses these locations. Data resets when the API restarts."}
         </p>
 
-        {editingBranch && (
-          <div className="product-modal-backdrop">
-            <section
-              className="product-modal"
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="branch-form-title"
-            >
+        {formOpen && (
+          <dialog
+            ref={formRef}
+            className="product-modal"
+            aria-labelledby={editingBranch ? "branch-form-title" : "location-form-title"}
+            onCancel={event => {
+              event.preventDefault();
+              if (working) return;
+              setEditingBranch(null);
+              setEditingLocation(null);
+            }}
+          >
+            {editingBranch && <>
               <div className="product-modal-header">
                 <h3 id="branch-form-title">
                   {t(editingBranch.id === 0 ? "Add Branch" : "Edit Branch")}
@@ -832,7 +825,7 @@ export default function LocationsPage() {
                 </button>
               </div>
 
-              <form onSubmit={saveBranch}>
+              <form onSubmit={saveBranch} inert={working} aria-busy={working}>
                 <div className="field">
                   <label htmlFor="branch-name">{t("Branch Name")}</label>
 
@@ -933,18 +926,9 @@ export default function LocationsPage() {
                   </button>
                 </div>
               </form>
-            </section>
-          </div>
-        )}
+            </>}
 
-        {editingLocation && (
-          <div className="product-modal-backdrop">
-            <section
-              className="product-modal"
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="location-form-title"
-            >
+            {editingLocation && <>
               <div className="product-modal-header">
                 <h3 id="location-form-title">
                   {t(
@@ -963,7 +947,7 @@ export default function LocationsPage() {
                 </button>
               </div>
 
-              <form onSubmit={saveLocation}>
+              <form onSubmit={saveLocation} inert={working} aria-busy={working}>
                 <div className="field">
                   <label htmlFor="location-name">{t("Location Name")}</label>
 
@@ -1118,8 +1102,8 @@ export default function LocationsPage() {
                   </button>
                 </div>
               </form>
-            </section>
-          </div>
+            </>}
+          </dialog>
         )}
       </section>
     </>

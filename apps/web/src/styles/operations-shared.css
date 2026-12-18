@@ -49,6 +49,7 @@
 }
 
 .ops-metric strong {
+  overflow-wrap: anywhere;
   font-size: 25px;
   font-variant-numeric: tabular-nums;
 }
@@ -66,6 +67,7 @@
 
 .ops-panel {
   min-width: 0;
+  overflow-wrap: anywhere;
   border: 1px solid var(--border);
   border-radius: 10px;
   padding: 20px;

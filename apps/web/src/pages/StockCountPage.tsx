@@ -1,3 +1,4 @@
+import { editCount, type CountDraft } from "../features/inventory/countDraft";
 import { useSubmission } from "../components/useSubmission";
 import { locationOptions, listLocations } from "../demo/locations";
 // Record the difference from a physical count. Zero is a valid count and can reduce the recorded quantity to zero.
@@ -15,12 +16,15 @@ export default function StockCountPage() {
   const [search, setSearch] = useState("");
   const [sku, setSku] = useState("");
   const [area, setArea] = useState(() => locationOptions()[0]?.value ?? "");
-  const [count, setCount] = useState("");
+  const [draft, setDraft] = useState<CountDraft | null>(null);
+  const count = draft?.value ?? "";
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const current = physical[sku]?.[Number(area)] ?? 0;
+  const stale = draft !== null && draft.expected !== current;
   const valid =
+    !stale &&
     count.trim() !== "" &&
     Number.isSafeInteger(Number(count)) &&
     Number(count) >= 0;
@@ -35,14 +39,15 @@ export default function StockCountPage() {
       Number(area),
       count.trim() === "" ? NaN : Number(count),
       note,
-      current,
+      draft?.expected ?? current,
     );
     if (err) {
+      if (err === "Stock changed. Review the count before saving.") setDraft(null);
       setError(t(err));
       return;
     }
     setSuccess(t("Stock count saved. Difference recorded as unexplained."));
-    setCount("");
+    setDraft(null);
     setNote("");
   });
   return (
@@ -73,7 +78,7 @@ export default function StockCountPage() {
               onChange={(e) => {
                 setSearch(e.target.value);
                 setSku("");
-                setCount("");
+                setDraft(null);
               }}
             />
           </div>
@@ -93,7 +98,7 @@ export default function StockCountPage() {
                   onClick={() => {
                     setSku(i.sku);
                     setSearch(`${i.name} ${i.variant}`);
-                    setCount("");
+                    setDraft(null);
                   }}
                 >
                   {itemLabel(i)}
@@ -107,7 +112,7 @@ export default function StockCountPage() {
             value={area}
             onChange={(value) => {
               setArea(value);
-              setCount("");
+              setDraft(null);
             }}
             options={locationOptions()}
           />
@@ -143,7 +148,13 @@ export default function StockCountPage() {
             min="0"
             step="1"
             value={count}
-            onChange={(e) => setCount(e.target.value)}
+            max={Number.MAX_SAFE_INTEGER}
+            onChange={(event) => {
+              const value = event.target.value;
+              setDraft(previous => editCount(previous, value, current));
+              setError("");
+              setSuccess("");
+            }}
           />
           <label htmlFor="count-note">{t("Reason / Notes")}</label>
           <textarea
@@ -158,9 +169,9 @@ export default function StockCountPage() {
               "Shortages are marked as unexplained, not theft, until investigated.",
             )}
           </p>
-          {error && (
+          {(error || stale) && (
             <p className="ops-error" role="alert">
-              {error}
+              {stale ? t("Stock changed. Review the count before saving.") : error}
             </p>
           )}
           {success && (

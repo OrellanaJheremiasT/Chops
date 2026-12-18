@@ -35,6 +35,7 @@
 }
 
 .dash-kpis .stat-value {
+  overflow-wrap: anywhere;
   font-size: 20px;
 }
 
@@ -82,6 +83,7 @@
 }
 
 .dash-bars {
+  overflow-x: auto;
   height: 220px;
   display: flex;
   align-items: end;
@@ -94,6 +96,7 @@
 .dash-bar-col {
   display: flex;
   flex: 1;
+  min-width: 34px;
   max-width: 80px;
   flex-direction: column;
   align-items: center;
@@ -145,8 +148,8 @@
     gap: 3px;
   }
 
-  .dash-bar-col span {
-    font-size: 8px;
+  .dash-bar-col {
+    min-width: 30px;
   }
 }
 
@@ -165,13 +168,22 @@
   color: var(--text-muted);
 }
 
+.dash-threshold {
+  flex-wrap: wrap;
+}
+
+.dash-threshold input {
+  width: 8rem;
+  min-width: 0;
+}
+
 .dash-filter .chops-select {
   width: 165px;
   max-width: 100%;
 }
 
 @media (max-width: 520px) {
-  .dash-filter {
+  .dash-filters .dash-filter {
     flex: 1 1 180px;
   }
 
