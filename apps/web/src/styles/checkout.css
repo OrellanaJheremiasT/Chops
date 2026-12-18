@@ -19,6 +19,7 @@
 .checkout-panel {
   min-width: 0;
   padding: 18px;
+  overflow-wrap: anywhere;
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--surface);
@@ -50,6 +51,12 @@
   margin: 5px 0 0;
   color: var(--text-muted);
   font-size: 12px;
+}
+
+#sale-location {
+  display: block;
+  width: 100%;
+  margin: 6px 0 14px;
 }
 
 .checkout-search {
@@ -434,11 +441,13 @@
   }
 
   .checkout-product {
+    flex-wrap: wrap;
     align-items: flex-start;
   }
 
   .checkout-product-action {
     gap: 10px;
+    margin-inline-start: auto;
   }
 
   .checkout-panel-heading {
