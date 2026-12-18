@@ -139,6 +139,10 @@ The backend currently provides endpoints in these areas:
 
 Inventory movement quantities are positive whole units. A request containing `1.7` returns HTTP 400 before either balance or the movement history changes. A numeric value such as `2.0` represents two units.
 
+The API and demo cap total available inventory at 9,007,199,254,740,991 units so balances remain exact in JavaScript. Receipts that would exceed the limit return HTTP 409 in the API. Transfers conserve the total. Checkout uses active exhibition locations.
+
+Products carry an opaque `revision`. The web client includes the revision it opened in the product update. A stale update returns HTTP 409 with `Product has changed`. Older clients may omit the revision. Demo catalogs created before this field are upgraded when a product is edited.
+
 > Backend services currently keep core data **in memory**. Restarting the API can reset this data. Persistent database storage remains a future milestone.
 
 ## Quality checks
