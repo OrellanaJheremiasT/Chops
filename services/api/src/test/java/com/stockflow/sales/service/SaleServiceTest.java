@@ -101,6 +101,27 @@ class SaleServiceTest {
         assertEquals(salesBefore, sales.findAll());
     }
 
+    @Test
+    void warehouseCannotSupplyCheckout() {
+        long warehouse = locations.findLocations().stream()
+                .filter(location -> location.type().equals("warehouse"))
+                .findFirst().orElseThrow().id();
+        inventory.register(new MovementRequest(
+                MovementRequest.Kind.IN, "AGUA-A", null, warehouse, 5, "Setup"));
+        var balances = inventory.findBalances(null, null, null);
+        var history = inventory.findMovements(null, null);
+        var lines = List.of(new SaleService.RequestedLine("AGUA-A", 1));
+
+        var error = assertThrows(ResponseStatusException.class, () -> sales.register(warehouse, lines));
+
+        assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
+        assertEquals("Sale location must be an exhibition", error.getReason());
+        assertEquals(balances, inventory.findBalances(null, null, null));
+        assertEquals(history, inventory.findMovements(null, null));
+        assertTrue(sales.findAll().isEmpty());
+        assertEquals(1, sales.register(locationId, lines).id());
+    }
+
     /** Comprueba el saldo contra el total de las líneas repetidas. */
     @Test
     void duplicateSkuCannotOversell() {
