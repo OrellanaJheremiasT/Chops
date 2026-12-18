@@ -71,7 +71,7 @@ public class SaleService {
                             HttpStatus.NOT_FOUND, "SKU not found: " + sku);
                 }
 
-                inventory.requireStock(sku, locationId, quantity);
+                inventory.requireSaleStock(sku, locationId, quantity);
 
                 BigDecimal subtotal = unitPrice.multiply(BigDecimal.valueOf(quantity));
                 lines.add(new SaleLine(sku, quantity, unitPrice, subtotal));
