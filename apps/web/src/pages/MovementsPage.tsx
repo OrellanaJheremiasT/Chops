@@ -56,6 +56,9 @@ function postError(error: unknown, spanish: boolean): string {
           ? "El SKU o la ubicación ya no existe. Revisa la selección."
           : "The SKU or location no longer exists. Check your selection.";
       case 409:
+        if (error.message === "Stock quantity limit exceeded") {
+          return spanish ? "Se superó el límite de existencias." : "Stock quantity limit exceeded.";
+        }
         if (error.message === "Insufficient stock") {
           return spanish
             ? "Stock insuficiente en la ubicación de origen."
@@ -282,10 +285,10 @@ function ApiMovements() {
     timeZone: "America/Lima", dateStyle: "short", timeStyle: "short",
   });
   const today = dayFormat.format(new Date());
-  const dailyUnits = { IN: 0, OUT: 0, TRANSFER: 0 };
+  const dailyUnits = { IN: 0n, OUT: 0n, TRANSFER: 0n };
   for (const movement of movements) {
     if (dayFormat.format(new Date(movement.createdAt)) === today) {
-      dailyUnits[movement.kind] += movement.quantity;
+      dailyUnits[movement.kind] += BigInt(movement.quantity);
     }
   }
 
@@ -329,72 +332,70 @@ function ApiMovements() {
           </div>
 
           <div className="ops-columns">
-            <form onSubmit={submit}>
-              <fieldset className="ops-panel ops-form" disabled={saving}>
-                <legend>{t("Register Movement")}</legend>
+            <form className="ops-panel ops-form" onSubmit={submit} inert={saving} aria-busy={saving}>
+              <h3>{t("Register Movement")}</h3>
 
-                <div className="ops-segment">
-                  {kinds.map((value) => (
-                    <button type="button" key={value}
-                      aria-pressed={kind === value}
-                      className={kind === value ? "active" : ""}
-                      onClick={() => { setKind(value); setFormError(""); }}>
-                      {t(kindLabels[value])}
-                    </button>
-                  ))}
-                </div>
+              <div className="ops-segment">
+                {kinds.map((value) => (
+                  <button type="button" key={value}
+                    aria-pressed={kind === value}
+                    className={kind === value ? "active" : ""}
+                    onClick={() => { setKind(value); setFormError(""); }}>
+                    {t(kindLabels[value])}
+                  </button>
+                ))}
+              </div>
 
-                <label htmlFor="sm-search">{t("Search products")}</label>
-                <input id="sm-search" type="search" value={productSearch}
-                  onChange={(event) => { setProductSearch(event.target.value); setSku(""); }} />
+              <label htmlFor="sm-search">{t("Search products")}</label>
+              <input id="sm-search" type="search" value={productSearch}
+                onChange={(event) => { setProductSearch(event.target.value); setSku(""); }} />
 
-                <label htmlFor="sm-sku">SKU</label>
-                <ChopsSelect id="sm-sku" ariaLabel="SKU" value={selectedSku}
-                  options={[choose, ...visibleVariants]} onChange={setSku} />
-                {!visibleVariants.length && <small>{t("No products found.")}</small>}
+              <label htmlFor="sm-sku">SKU</label>
+              <ChopsSelect id="sm-sku" ariaLabel="SKU" value={selectedSku}
+                options={[choose, ...visibleVariants]} onChange={setSku} />
+              {!visibleVariants.length && <small>{t("No products found.")}</small>}
 
-                {kind !== "IN" && (
-                  <>
-                    <label htmlFor="sm-from">{t("Source Location")}</label>
-                    <ChopsSelect id="sm-from" ariaLabel={t("Source Location")}
-                      value={sourceId === null ? "" : String(sourceId)}
-                      options={[choose, ...locationOptions]} onChange={setSource} />
-                    {selectedSku && sourceId !== null && (
-                      <small>{t("Available Stock")}: {balanceAt(sourceId)}</small>
-                    )}
-                  </>
-                )}
+              {kind !== "IN" && (
+                <>
+                  <label htmlFor="sm-from">{t("Source Location")}</label>
+                  <ChopsSelect id="sm-from" ariaLabel={t("Source Location")}
+                    value={sourceId === null ? "" : String(sourceId)}
+                    options={[choose, ...locationOptions]} onChange={setSource} />
+                  {selectedSku && sourceId !== null && (
+                    <small>{t("Available Stock")}: {balanceAt(sourceId)}</small>
+                  )}
+                </>
+              )}
 
-                {kind !== "OUT" && (
-                  <>
-                    <label htmlFor="sm-to">{t("Destination Location")}</label>
-                    <ChopsSelect id="sm-to" ariaLabel={t("Destination Location")}
-                      value={destinationId === null ? "" : String(destinationId)}
-                      options={[choose, ...targetOptions]} onChange={setDestination} />
-                    {selectedSku && destinationId !== null && (
-                      <small>{t("Current stock")}: {balanceAt(destinationId)}</small>
-                    )}
-                  </>
-                )}
+              {kind !== "OUT" && (
+                <>
+                  <label htmlFor="sm-to">{t("Destination Location")}</label>
+                  <ChopsSelect id="sm-to" ariaLabel={t("Destination Location")}
+                    value={destinationId === null ? "" : String(destinationId)}
+                    options={[choose, ...targetOptions]} onChange={setDestination} />
+                  {selectedSku && destinationId !== null && (
+                    <small>{t("Current stock")}: {balanceAt(destinationId)}</small>
+                  )}
+                </>
+              )}
 
-                {!activeLocations.length && (
-                  <p role="status">{label("No active locations.", "No hay ubicaciones activas.")}</p>
-                )}
+              {!activeLocations.length && (
+                <p role="status">{label("No active locations.", "No hay ubicaciones activas.")}</p>
+              )}
 
-                <label htmlFor="sm-qty">{t("Quantity")}</label>
-                <input id="sm-qty" type="number" min="1" step="1" required
-                  max={Number.MAX_SAFE_INTEGER}
-                  value={quantity} onChange={(event) => setQuantity(event.target.value)} />
+              <label htmlFor="sm-qty">{t("Quantity")}</label>
+              <input id="sm-qty" type="number" min="1" step="1" required
+                max={Number.MAX_SAFE_INTEGER}
+                value={quantity} onChange={(event) => setQuantity(event.target.value)} />
 
-                <label htmlFor="sm-reason">{t("Reason / Notes")}</label>
-                <textarea id="sm-reason" rows={2} maxLength={240}
-                  value={reason} onChange={(event) => setReason(event.target.value)} />
+              <label htmlFor="sm-reason">{t("Reason / Notes")}</label>
+              <textarea id="sm-reason" rows={2} maxLength={240}
+                value={reason} onChange={(event) => setReason(event.target.value)} />
 
-                <button type="submit" className="btn btn-primary"
-                  disabled={!selectedSku || !activeLocations.length}>
-                  {saving ? label("Saving…", "Guardando…") : t("Register Movement")}
-                </button>
-              </fieldset>
+              <button type="submit" className="btn btn-primary"
+                disabled={!selectedSku || !activeLocations.length}>
+                {saving ? label("Saving…", "Guardando…") : t("Register Movement")}
+              </button>
             </form>
 
             <section className="ops-panel ops-form">
