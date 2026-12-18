@@ -30,9 +30,14 @@ public record ProductRequest(
 
     @NotEmpty
     @Size(max = 100)
-    List<@NotNull @Valid VariantRequest> variants
+    List<@NotNull @Valid VariantRequest> variants,
 
+    String revision
 ) {
+    public ProductRequest(String name, String category, BigDecimal price, List<VariantRequest> variants) {
+        this(name, category, price, variants, null);
+    }
+
 
     /** Define los datos de una variante enviada por el cliente. */
     public record VariantRequest(
