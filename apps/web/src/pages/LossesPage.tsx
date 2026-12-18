@@ -1,3 +1,4 @@
+import { lossAmount, sumUnits } from "../features/reports/operationTotals";
 import { useSubmission } from "../components/useSubmission";
 import { locationOptions, listLocations } from "../demo/locations";
 // A demo loss removes stock from one area and records the reason for later reporting.
@@ -29,12 +30,8 @@ export default function LossesPage() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const losses = operations.filter((o) => o.kind === "loss");
-  const units = losses.reduce((s, o) => s + o.quantity, 0);
-  const cost = losses.reduce(
-    (s, o) =>
-      s + o.quantity * (items.find((i) => i.sku === o.sku)?.cost ?? 0),
-    0,
-  );
+  const units = sumUnits(losses);
+  const cost = lossAmount(losses, items);
   /** Envía los datos de la merma al registro demo. */
   const { pending, submit } = useSubmission(async () => {
     setError("");
@@ -70,7 +67,7 @@ export default function LossesPage() {
         </div>
         <div className="ops-metric">
           <span>{t("Estimated cost of losses")}</span>
-          <strong>S/ {cost.toFixed(2)}</strong>
+          <strong>S/ {cost}</strong>
           <small>{t("Based on demo unit costs")}</small>
         </div>
         <div className="ops-metric">
