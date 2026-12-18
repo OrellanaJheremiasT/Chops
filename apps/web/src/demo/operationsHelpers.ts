@@ -12,9 +12,14 @@ export function matchesItem(item: SearchItem, search: string) {
     .join(" ").toLowerCase().includes(search.toLowerCase().trim());
 }
 
-/** Un código exacto identifica la presentación aunque otras contengan el mismo texto. */
+export function matchesCode(item: Pick<SearchItem, "sku" | "barcode">, query: string) {
+  return item.sku.toUpperCase() === query || item.barcode?.trim().toUpperCase() === query;
+}
+
+/** Los catálogos antiguos pueden tener un SKU igual al código de otra variante. */
 export function findItems<T extends SearchItem>(items: readonly T[], search: string) {
   const query = search.trim().toUpperCase();
-  const exact = query && items.find(i => i.sku.toUpperCase() === query || i.barcode?.toUpperCase() === query);
-  return exact ? [exact] : items.filter(i => matchesItem(i, search));
+  if (!query) return [...items];
+  const exact = items.filter(item => matchesCode(item, query));
+  return exact.length ? exact : items.filter(item => matchesItem(item, search));
 }
