@@ -297,19 +297,26 @@ class InventoryServiceTest {
                 }
         }
 
-        /** Verifica que el desbordamiento en destino conserve saldos e historial. */
         @Test
-        void transferOverflowIsAtomic() {
-                inventory.register(request(MovementRequest.Kind.IN, null, warehouseId, Long.MAX_VALUE));
-                inventory.register(request(MovementRequest.Kind.IN, null, exhibitionId, 1));
+        void stockLimitProtectsCombinedBalancesAndAllowsTransfers() {
+                long limit = 9_007_199_254_740_991L;
+                inventory.register(request(MovementRequest.Kind.IN, null, warehouseId, limit));
                 var before = inventory.findMovements(null, null);
 
-                var error = assertThrows(ResponseStatusException.class, () ->
-                        inventory.register(request(MovementRequest.Kind.TRANSFER, exhibitionId, warehouseId, 1)));
+                for (long destination : new long[] { warehouseId, exhibitionId }) {
+                        var error = assertThrows(ResponseStatusException.class, () ->
+                                inventory.register(request(MovementRequest.Kind.IN, null, destination, 2)));
 
-                assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
+                        assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
+                        assertEquals("Stock quantity limit exceeded", error.getReason());
+                        assertEquals(0, balance(exhibitionId));
+                        assertEquals(limit, balance(warehouseId));
+                        assertEquals(before, inventory.findMovements(null, null));
+                }
+
+                inventory.register(request(MovementRequest.Kind.TRANSFER, warehouseId, exhibitionId, 1));
                 assertEquals(1, balance(exhibitionId));
-                assertEquals(Long.MAX_VALUE, balance(warehouseId));
-                assertEquals(before, inventory.findMovements(null, null));
+                assertEquals(limit - 1, balance(warehouseId));
+                assertEquals(2, inventory.findMovements(null, null).size());
         }
 }
