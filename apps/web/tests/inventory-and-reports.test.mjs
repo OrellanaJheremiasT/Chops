@@ -1,3 +1,4 @@
+import { formatCents, lossAmount, sumUnits } from "../src/features/reports/operationTotals.ts";
 // Exercise stock aggregation, demo movement invariants, and CSV handling without mounting the interface.
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -72,4 +73,11 @@ test("checkout commits exhibition exits only for a fully stocked cart", () => {
     { id: "MOV-0006", sku: "B", quantity: 1, kind: "out", from: "exhibition", to: null, reason: sale.id, createdAt: time },
   ]);
   assert.deepEqual(stock, before);
+});
+
+test("las sumas de movimientos repetidos y costos de merma mantienen la precisión", () => {
+  const operations = [{ sku: "A", quantity: Number.MAX_SAFE_INTEGER }, { sku: "B", quantity: 2 }];
+  assert.equal(sumUnits(operations), 9007199254740993n);
+  assert.equal(lossAmount(operations, [{ sku: "A", cost: 0.01 }, { sku: "B", cost: 0.01 }]), "90071992547409.93");
+  assert.equal(formatCents(5n), "0.05");
 });
