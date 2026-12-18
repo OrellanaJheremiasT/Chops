@@ -36,7 +36,7 @@ function validStock(value: unknown): value is InventoryState {
 }
 
 /** Valida una operación recuperada del almacenamiento del navegador. */
-function validOperation(value: unknown): value is Operation {
+export function validOperation(value: unknown): value is Operation {
   if (!value || typeof value !== "object") return false;
 
   return (
