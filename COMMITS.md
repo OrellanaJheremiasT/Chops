@@ -286,3 +286,28 @@ git commit -m "docs(api): describe los límites de stock y las revisiones de pro
 git add -- COMMITS.md
 git commit -m "docs: organiza los comandos de commit por archivo"
 ```
+
+## Ajuste visual del Dashboard
+
+Para la corrección de los filtros y los indicadores, ejecuta solo estos bloques desde la raíz de `CHOPS-dev`.
+
+### DashboardPage.tsx
+
+```powershell
+git add -- apps/web/src/pages/DashboardPage.tsx
+git commit -m "fix(dashboard): agrupa los filtros y mejora la selección de indicadores"
+```
+
+### dashboard-enhancements.css
+
+```powershell
+git add -- apps/web/src/styles/dashboard-enhancements.css
+git commit -m "fix(dashboard): adapta el panel y las casillas a ambos temas y pantallas móviles"
+```
+
+### COMMITS.md
+
+```powershell
+git add -- COMMITS.md
+git commit -m "docs: agrega los comandos del ajuste visual del dashboard"
+```

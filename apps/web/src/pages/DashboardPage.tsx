@@ -5,6 +5,9 @@ import { listBranches, listLocations } from "../demo/locations";
 import { readStorage, writeStorage } from "../utils/safeStorage";
 import { useState } from "react";
 import {
+  ArrowRight,
+  ChevronDown,
+  SlidersHorizontal,
   Wallet,
   Package,
   TriangleAlert,
@@ -17,7 +20,17 @@ import ChopsSelect from "../components/ChopsSelect";
 import StackedBars from "../components/StackedBars";
 import { useOperations } from "../demo/operationsHook";
 import "../styles/dashboard-enhancements.css";
-const indicators = ["Sales","Transactions","Total units","Low-stock SKUs","Reported loss units","Unexplained shortages","Confirmed theft units","Operations logged"];
+
+const indicators = [
+  "Sales",
+  "Transactions",
+  "Total units",
+  "Low-stock SKUs",
+  "Reported loss units",
+  "Unexplained shortages",
+  "Confirmed theft units",
+  "Operations logged",
+];
 const prefsKey = "chops-dashboard-kpis-v1";
 
 function loadIndicators(): string[] {
@@ -36,6 +49,12 @@ export default function DashboardPage() {
   const [branch, setBranch] = useState("all");
   const [threshold, setThreshold] = useState(lowStockThreshold);
   const [visible, setVisible] = useState(loadIndicators);
+  function toggleIndicator(key: string, checked: boolean) {
+    const next = checked ? [...visible, key] : visible.filter(item => item !== key);
+    setVisible(next);
+    writeStorage(prefsKey, JSON.stringify(next));
+  }
+
   const locations = listLocations().filter(loc => branch === "all" || String(loc.branchId) === branch);
   const ids = new Set(locations.map(loc => loc.id));
   const since = new Date();
@@ -86,52 +105,84 @@ export default function DashboardPage() {
         </div>
         <span className="badge badge-info">{t("Demo Data")}</span>
       </div>
-      <div className="dash-filters">
-        <div className="dash-filter">
-          <label htmlFor="dash-period">{t("Period")}</label>
-          <ChopsSelect
-            id="dash-period"
-            ariaLabel={t("Period")}
-            value={range}
-            options={[
-              { value: "7", label: t("Last 7 days") },
-              { value: "30", label: t("Last 30 days") },
-            ]}
-            onChange={setRange}
-          />
+      <div className="dash-panel dash-controls">
+        <div className="dash-filters">
+          <div className="dash-filter">
+            <label htmlFor="dash-period">{t("Period")}</label>
+            <ChopsSelect
+              id="dash-period"
+              ariaLabel={t("Period")}
+              value={range}
+              options={[
+                { value: "7", label: t("Last 7 days") },
+                { value: "30", label: t("Last 30 days") },
+              ]}
+              onChange={setRange}
+            />
+          </div>
+          <div className="dash-filter">
+            <label htmlFor="dash-branch">{t("Branch")}</label>
+            <ChopsSelect
+              id="dash-branch"
+              ariaLabel={t("Branch")}
+              value={branch}
+              options={[{ value: "all", label: t("All branches") }, ...listBranches().map(b => ({ value: String(b.id), label: b.name }))]}
+              onChange={setBranch}
+            />
+          </div>
+          <div className="dash-filter">
+            <label htmlFor="dash-low">
+              {language === "es" ? "Umbral de stock bajo" : "Low-stock threshold"}
+            </label>
+            <input
+              id="dash-low"
+              type="number"
+              min="1"
+              max={Number.MAX_SAFE_INTEGER}
+              step="1"
+              defaultValue={threshold}
+              onChange={event => {
+                const value = event.currentTarget.valueAsNumber;
+                if (Number.isSafeInteger(value) && value > 0) {
+                  setThreshold(value);
+                  writeStorage(thresholdKey, String(value));
+                }
+              }}
+              onBlur={event => {
+                event.currentTarget.value = String(threshold);
+              }}
+            />
+          </div>
+          <Link className="dash-filter dash-inventory" to="/inventory">
+            <span>{t("Inventory")}</span>
+            <span className="btn btn-secondary">
+              {t("Out-of-stock SKUs")}
+              <strong>{totals.filter(units => units === 0).length}</strong>
+              <ArrowRight size={16} aria-hidden="true" />
+            </span>
+          </Link>
         </div>
-        <div className="dash-filter">
-          <label htmlFor="dash-branch">{t("Branch")}</label>
-          <ChopsSelect
-            id="dash-branch"
-            ariaLabel={t("Branch")}
-            value={branch}
-            options={[{ value: "all", label: t("All branches") }, ...listBranches().map(b => ({ value: String(b.id), label: b.name }))]}
-            onChange={setBranch}
-          />
-        </div>
+        <details className="dash-indicators">
+          <summary>
+            <SlidersHorizontal size={16} aria-hidden="true" />
+            {language === "es" ? "Elegir indicadores" : "Choose indicators"}
+            <span>{visible.length} / {indicators.length}</span>
+            <ChevronDown size={16} aria-hidden="true" />
+          </summary>
+          <div className="dash-options">
+            {indicators.map(key => (
+              <label key={key}>
+                <input
+                  type="checkbox"
+                  checked={visible.includes(key)}
+                  onChange={event => toggleIndicator(key, event.currentTarget.checked)}
+                />
+                {t(key)}
+              </label>
+            ))}
+          </div>
+        </details>
       </div>
-      <div className="dash-filter dash-threshold">
-        <label htmlFor="dash-low">{language === "es" ? "Umbral de stock bajo" : "Low-stock threshold"}</label>
-        <input id="dash-low" type="number" min="1" step="1" value={threshold} onChange={e => {
-          const n = e.target.valueAsNumber;
-          if (Number.isSafeInteger(n) && n > 0) {
-            setThreshold(n);
-            writeStorage(thresholdKey, String(n));
-          }
-        }} />
-        <Link to="/inventory">{t("Inventory")} · {t("Out of Stock")}: {totals.filter(n => n === 0).length}</Link>
-      </div>
-      <details>
-        <summary>{language === "es" ? "Elegir indicadores" : "Choose indicators"}</summary>
-        {indicators.map(key => <label key={key} style={{ display: "block" }}>
-          <input type="checkbox" checked={visible.includes(key)} onChange={e => {
-            const next = e.target.checked ? [...visible, key] : visible.filter(k => k !== key);
-            setVisible(next);
-            writeStorage(prefsKey, JSON.stringify(next));
-          }} /> {t(key)}
-        </label>)}
-      </details>
       <div className="dash-kpis">
         {visible.includes("Sales") && <article className="stat">
           <Wallet className="stat-icon" size={18} />
