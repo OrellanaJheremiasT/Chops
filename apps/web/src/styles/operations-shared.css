@@ -335,3 +335,24 @@
     grid-template-columns: repeat(2,minmax(0,1fr));
   }
 }
+
+/* La insignia y Actualizar pasan juntas a la siguiente fila cuando falta espacio. */
+.ops-heading-live {
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.ops-heading-live > :first-child {
+  flex: 1 1 18rem;
+}
+
+.ops-heading-live h2:only-child {
+  margin: 0;
+}
+
+.ops-heading-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-inline-start: auto;
+}
