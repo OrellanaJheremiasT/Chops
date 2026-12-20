@@ -87,12 +87,13 @@ export default function StockCountPage() {
         <form className="ops-panel ops-form" onSubmit={submit} inert={pending || stock.loading || stock.failed} aria-busy={pending}>
           <h3>{t("New Stock Count")}</h3>
           <label htmlFor="count-search">
-            {t(demoMode ? "Search product / SKU / barcode" : "Product, variant or SKU")}
+            {t("Search product / SKU / barcode")}
           </label>
           <div className="ops-search">
             <Search size={16} />
             <input
               id="count-search"
+              onKeyDown={event => { if (event.key === "Enter") event.preventDefault(); }}
               value={search}
               placeholder={t("Type to find a product...")}
               onChange={(e) => {
