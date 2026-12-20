@@ -1,12 +1,13 @@
 import { lossAmount, sumUnits } from "../features/reports/operationTotals";
 import { useSubmission } from "../components/useSubmission";
-import { locationOptions, listLocations } from "../demo/locations";
-// A demo loss removes stock from one area and records the reason for later reporting.
+import { demoMode } from "../api/client";
+import { createLoss, listLosses, operationError } from "../api/operations";
+import OperationHeader from "../components/OperationHeader";
+import { useStockOperations } from "../features/inventory/useStockOperations";
 import { useState } from "react";
 import { AlertTriangle, Search } from "lucide-react";
 import { useLanguage } from "../i18n/languageHook";
 import ChopsSelect from "../components/ChopsSelect";
-import { useOperations } from "../demo/operationsHook";
 import { itemLabel, findItems } from "../demo/operationsHelpers";
 import type { LossReason } from "../demo/OperationsContext";
 import "../styles/losses.css";
@@ -17,47 +18,69 @@ const reasons: LossReason[] = [
   "Confirmed Theft",
   "Other",
 ];
-/** Gestiona el registro y la consulta de mermas demo. */
+/** Gestiona el registro y la consulta de mermas por ubicación. */
 export default function LossesPage() {
   const { t, language } = useLanguage();
-  const { items, physical, operations, reportLoss } = useOperations();
+  const stock = useStockOperations(listLosses);
+  const { items, physical, options } = stock;
   const [search, setSearch] = useState("");
   const [sku, setSku] = useState("");
-  const [area, setArea] = useState(() => locationOptions()[0]?.value ?? "");
+  const [selection, setArea] = useState<string | null>(null);
+  const area = selection === null ? options[0]?.value ?? ""
+    : options.some(option => option.value === selection) ? selection : "";
   const [quantity, setQuantity] = useState("");
   const [reason, setReason] = useState<LossReason>("Expired");
   const [note, setNote] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const losses = operations.filter((o) => o.kind === "loss");
+  const demoLosses = demoMode ? stock.demo.operations.filter(op => op.kind === "loss") : [];
+  const losses = demoMode ? demoLosses : stock.history;
   const units = sumUnits(losses);
-  const cost = lossAmount(losses, items);
-  /** Envía los datos de la merma al registro demo. */
+  const cost = demoMode ? lossAmount(demoLosses, stock.demo.items) : null;
+
   const { pending, submit } = useSubmission(async () => {
     setError("");
     setMessage("");
-    const err = await reportLoss(sku, Number(area), Number(quantity), reason, note);
-    if (err) {
-      setError(t(err));
+    if (stock.failed || stock.loading) return;
+    if (!area || !items.some(item => item.sku === sku)) {
+      setError("Select a product and location.");
       return;
     }
-    setMessage(t("Loss recorded and stock adjusted."));
+    const amount = Number(quantity);
+    if (!Number.isSafeInteger(amount) || amount < 1 || amount > (physical[sku]?.[Number(area)] ?? 0)) {
+      setError("Insufficient stock at the source location.");
+      return;
+    }
+    if (demoMode) {
+      const err = await stock.demo.reportLoss(sku, Number(area), amount, reason, note);
+      if (err) {
+        setError(err);
+        return;
+      }
+    } else {
+      try {
+        await createLoss({ sku, locationId: Number(area), quantity: amount, reason, note });
+      } catch (cause) {
+        setError(operationError(cause));
+        return;
+      } finally {
+        stock.refresh();
+      }
+    }
+    setMessage("Loss recorded and stock adjusted.");
     setQuantity("");
     setNote("");
   });
+  const header = (
+    <OperationHeader title="Losses & Shrinkage"
+      description="Record expired, damaged or unsellable units. Do not delete catalog products."
+      loading={stock.loading} error={stock.loadError} refresh={stock.refresh} pending={pending} />
+  );
+  if (!stock.ready) return header;
+
   return (
     <section className="ops-page">
-      <header className="ops-heading">
-        <div>
-          <h2>{t("Losses & Shrinkage")}</h2>
-          <p>
-            {t(
-              "Record expired, damaged or unsellable units. Do not delete catalog products.",
-            )}
-          </p>
-        </div>
-        <span className="badge badge-info">{t("Demo Data")}</span>
-      </header>
+      {header}
       <div className="ops-metrics">
         <div className="ops-metric">
           <AlertTriangle size={18} />
@@ -67,8 +90,8 @@ export default function LossesPage() {
         </div>
         <div className="ops-metric">
           <span>{t("Estimated cost of losses")}</span>
-          <strong>S/ {cost}</strong>
-          <small>{t("Based on demo unit costs")}</small>
+          <strong>{cost === null ? "—" : `S/ ${cost}`}</strong>
+          <small>{t(demoMode ? "Based on demo unit costs" : "Unit costs are unavailable in the API.")}</small>
         </div>
         <div className="ops-metric">
           <span>{t("Loss reports")}</span>
@@ -76,10 +99,10 @@ export default function LossesPage() {
         </div>
       </div>
       <div className="ops-columns">
-        <form className="ops-panel ops-form" onSubmit={submit} inert={pending} aria-busy={pending}>
+        <form className="ops-panel ops-form" onSubmit={submit} inert={pending || stock.loading || stock.failed} aria-busy={pending}>
           <h3>{t("Record a Loss")}</h3>
           <label htmlFor="loss-search">
-            {t("Search product / SKU / barcode")}
+            {t(demoMode ? "Search product / SKU / barcode" : "Product, variant or SKU")}
           </label>
           <div className="ops-search">
             <Search size={16} />
@@ -107,6 +130,8 @@ export default function LossesPage() {
                   aria-selected={sku === i.sku}
                   className={sku === i.sku ? "selected" : ""}
                   onClick={() => {
+                    // Una actualización no debe redirigir una merma en curso a otra sucursal.
+                    if (area) setArea(area);
                     setSku(i.sku);
                     setSearch(`${i.name} ${i.variant}`);
                   }}
@@ -121,9 +146,12 @@ export default function LossesPage() {
             ariaLabel={t("Location")}
             value={area}
             onChange={(value) => setArea(value)}
-            options={locationOptions()}
+            options={options}
           />
-          {sku && (
+          {!area && !stock.loading && !stock.failed && (
+            <p role="status">{t(options.length ? "Select a product and location." : "No active locations.")}</p>
+          )}
+          {area && sku && (
             <div className="ops-selected">
               {t("Available Stock")}:{" "}
               <strong>{physical[sku]?.[Number(area)] ?? 0}</strong>
@@ -162,15 +190,15 @@ export default function LossesPage() {
           </p>
           {error && (
             <p className="ops-error" role="alert">
-              {error}
+              {t(error)}
             </p>
           )}
           {message && (
             <p className="ops-success" role="status">
-              {message}
+              {t(message)}
             </p>
           )}
-          <button type="submit" className="btn btn-primary ops-primary">
+          <button type="submit" className="btn btn-primary ops-primary" disabled={!area || stock.loading || stock.failed}>
             {t("Confirm Loss")}
           </button>
         </form>
@@ -189,10 +217,10 @@ export default function LossesPage() {
                 </small>
                 <p>
                   {op.sku} ·{" "}
-                  {listLocations().find(loc => loc.id === op.fromLocationId)?.name ?? op.fromLocationId} ·{" "}
+                  {stock.locationName(op.fromLocationId ?? 0) ?? op.fromLocationId} ·{" "}
                   {op.quantity} {t("Units")}
                 </p>
-                <p>{op.reason}</p>
+                <p>{"note" in op ? [t(op.reason), op.note].filter(Boolean).join(" — ") : op.reason}</p>
               </article>
             ))}
             {losses.length === 0 && (
