@@ -1,7 +1,9 @@
 import { useSubmission } from "../components/useSubmission";
 import { findItems } from "../demo/operationsHelpers";
-import { activeLocations, locationOptions } from "../demo/locations";
-// La caja demo cobra en céntimos y consulta el inventario compartido de exhibición.
+import { demoMode } from "../api/client";
+import { createSale, listSales, operationError } from "../api/operations";
+import OperationHeader from "../components/OperationHeader";
+import { useStockOperations } from "../features/inventory/useStockOperations";
 import { useState } from "react";
 import {
   Banknote,
@@ -16,7 +18,6 @@ import {
 } from "lucide-react";
 
 import { useLanguage } from "../i18n/languageHook";
-import { useOperations } from "../demo/operationsHook";
 import type { CartLine } from "../demo/applySale";
 
 /** Distingue los medios de pago de la caja. */
@@ -62,12 +63,13 @@ function formatMoney(cents: number) {
   return `S/ ${(cents / 100).toFixed(2)}`;
 }
 
-/** Gestiona el carrito, el cobro y el comprobante de la caja demo. */
+/** Gestiona el carrito, el cobro y el comprobante de la caja. */
 export default function CheckoutPage() {
   const { t, language } = useLanguage();
 
-  const { items, physical, sell } = useOperations();
-  const exhibitions = activeLocations().filter(loc => loc.type === "exhibition");
+  const stock = useStockOperations(listSales);
+  const { items, physical } = stock;
+  const exhibitions = stock.locations.filter(loc => loc.type === "exhibition");
   const [selection, setSelection] = useState("");
   const [cart, setCart] = useState<CartLine[]>([]);
   const selected = exhibitions.find(loc => String(loc.id) === selection);
@@ -85,7 +87,10 @@ export default function CheckoutPage() {
   const [cashReceived, setCashReceived] = useState("");
   const [error, setError] = useState("");
 
-  const [sales, setSales] = useState<SaleReceipt[]>([]);
+  const [localSales, setLocalSales] = useState<SaleReceipt[]>([]);
+  const sales = demoMode ? localSales : stock.history.slice(0, 5).map(sale => ({
+    id: `#${sale.id}`, method: sale.method, items: sale.lines, totalCents: Math.round(sale.total * 100),
+  }));
   const [lastReceipt, setLastReceipt] = useState<SaleReceipt | null>(null);
 
   const matches = new Set(findItems(items, search).map(item => item.sku));
@@ -158,7 +163,7 @@ export default function CheckoutPage() {
 
     const nextQuantity = cartQuantity(sku) + difference;
 
-    if (nextQuantity > product.exhibitionStock) {
+    if (difference > 0 && nextQuantity > product.exhibitionStock) {
       setError("Not enough exhibition stock.");
       return;
     }
@@ -191,23 +196,35 @@ export default function CheckoutPage() {
     setError("");
   }
 
-  /** Valida el cobro y genera el comprobante de la venta demo. */
+  /** Valida el cobro y genera el comprobante de la venta. */
   const { pending, submit } = useSubmission(async () => {
 
+    if (stock.loading || stock.failed) return;
+    if (!locationId || cartProducts.length !== cart.length) {
+      setError("The product or location is unavailable.");
+      return;
+    }
+    if (cartProducts.some(item => item.quantity > item.exhibitionStock)) {
+      setError("Not enough exhibition stock.");
+      return;
+    }
     if (cart.length === 0) {
       setError("Add at least one product to the cart.");
       return;
     }
 
-    const paidCents =
-      paymentMethod === "cash"
-        ? Math.round(Number(cashReceived) * 100)
-        : totalCents;
+    if (!Number.isSafeInteger(totalCents) || (!demoMode && totalCents >= 1e15)) {
+      setError("Sale amount exceeds the supported limit.");
+      return;
+    }
+
+    const paidCents = paymentMethod === "cash" ? receivedCents : totalCents;
 
     if (
       paymentMethod === "cash" &&
       (cashReceived.trim() === "" ||
         !Number.isSafeInteger(paidCents) ||
+        (!demoMode && (paidCents >= 1e15 || Number(cashReceived) !== paidCents / 100)) ||
         paidCents < totalCents)
     ) {
       setError("Received amount must cover the total.");
@@ -222,22 +239,38 @@ export default function CheckoutPage() {
       quantity: item.quantity,
     }));
 
-    const sale = await sell(cart, Number(locationId), new Map(receiptItems.map(item => [item.sku, item.priceCents])));
-    if (typeof sale === "string") {
-      setError(sale);
-      return;
+    let receipt: SaleReceipt;
+    if (demoMode) {
+      const quoted = new Map(receiptItems.map(item => [item.sku, item.priceCents]));
+      const sale = await stock.demo.sell(cart, Number(locationId), quoted);
+      if (typeof sale === "string") {
+        setError(sale);
+        return;
+      }
+      receipt = { ...sale, method: paymentMethod, items: receiptItems, totalCents, paidCents, changeCents };
+      setLocalSales(current => [receipt, ...current]);
+    } else {
+      try {
+        const sale = await createSale({
+          locationId: Number(locationId),
+          method: paymentMethod,
+          paid: paidCents / 100,
+          lines: receiptItems.map(({ sku, quantity, priceCents }) => ({
+            sku, quantity, unitPrice: priceCents / 100,
+          })),
+        });
+        receipt = {
+          id: `#${sale.id}`, createdAt: sale.createdAt, method: sale.method,
+          items: receiptItems, totalCents: Math.round(sale.total * 100),
+          paidCents: Math.round(sale.paid * 100), changeCents: Math.round(sale.change * 100),
+        };
+      } catch (cause) {
+        setError(operationError(cause));
+        return;
+      } finally {
+        stock.refresh();
+      }
     }
-
-    const receipt: SaleReceipt = {
-      ...sale,
-      method: paymentMethod,
-      items: receiptItems,
-      totalCents,
-      paidCents,
-      changeCents: Math.max(0, paidCents - totalCents),
-    };
-
-    setSales((current) => [receipt, ...current]);
     setLastReceipt(receipt);
 
     setCart([]);
@@ -246,18 +279,20 @@ export default function CheckoutPage() {
     setError("");
   });
 
+  const header = (
+    <OperationHeader title="Sales" description="Create a sale using exhibition stock."
+      loading={stock.loading} error={stock.loadError} refresh={stock.refresh} pending={pending} />
+  );
+  if (!stock.ready) return header;
+
   return (
     <section className="checkout-page" inert={pending} aria-busy={pending}>
-      <div className="page-title">
-        <div>
-          <h2>{t("Sales")}</h2>
-          <p>{t("Create a sale using exhibition stock.")}</p>
-        </div>
+      {header}
 
-        <span className="badge badge-info">{t("Demo Data")}</span>
-      </div>
-
-      <div className="checkout-workspace">
+      {cart.length !== cartProducts.length && (
+        <p className="product-form-error" role="alert">{t("The product or location is unavailable.")}</p>
+      )}
+      <div className="checkout-workspace" inert={stock.loading || stock.failed}>
         <section className="checkout-panel">
           <div className="checkout-panel-heading">
             <div>
@@ -269,7 +304,7 @@ export default function CheckoutPage() {
           <select id="sale-location" value={locationId} disabled={cart.length > 0 || !exhibitions.length}
             onChange={event => setSelection(event.target.value)}>
             {!locationId && <option value="">{t("Exhibition unavailable")}</option>}
-            {locationOptions().filter(opt => exhibitions.some(loc => String(loc.id) === opt.value))
+            {stock.options.filter(opt => exhibitions.some(loc => String(loc.id) === opt.value))
               .map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
           </select>
           <div className="products-search checkout-search">
@@ -278,7 +313,7 @@ export default function CheckoutPage() {
             <input
               type="search"
               aria-label={t("Search products")}
-              placeholder={t("Search by product, SKU or barcode...")}
+              placeholder={t(demoMode ? "Search by product, SKU or barcode..." : "Search by product, variant or SKU...")}
               value={search}
               onChange={(event) => setSearch(event.target.value)}
             />
@@ -498,7 +533,7 @@ export default function CheckoutPage() {
             <button
               type="submit"
               className="btn btn-primary checkout-confirm"
-              disabled={!locationId || cart.length === 0}
+              disabled={!locationId || !cart.length || cart.length !== cartProducts.length || stock.loading || stock.failed}
             >
               <CheckCircle2 size={18} />
               {t("Complete Sale")}
@@ -603,7 +638,9 @@ export default function CheckoutPage() {
       )}
 
       <p className="products-note">
-        {t("Demo sales update stock in this browser. Recent receipts are shown during this visit.")}
+        {t(demoMode
+          ? "Demo sales update stock in this browser. Recent receipts are shown during this visit."
+          : "Sales update exhibition stock in the API.")}
       </p>
     </section>
   );
