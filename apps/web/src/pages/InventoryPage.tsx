@@ -69,8 +69,8 @@ export default function InventoryPage() {
   const [status, setStatus] =
     useState<StockStatus>("all");
 
-  const [branchId, setBranchId] = useState("all");
-  const [locationId, setLocationId] = useState("all");
+  const [branchSelection, setBranchId] = useState("all");
+  const [locationSelection, setLocationId] = useState("all");
 
   const [refreshIndex, setRefreshIndex] = useState(0);
 
@@ -136,6 +136,7 @@ export default function InventoryPage() {
     };
   }, [loadState.data, physical, locations]);
 
+  const branchId = snapshot?.branches.some(b => String(b.id) === branchSelection) ? branchSelection : "all";
   // Locations belonging to the selected branch.
   const visibleLocations = useMemo(
     () =>
@@ -147,6 +148,7 @@ export default function InventoryPage() {
     [snapshot, branchId],
   );
 
+  const locationId = visibleLocations.some(loc => String(loc.id) === locationSelection) ? locationSelection : "all";
   // Build inventory rows from real API data,
   // or from the existing demo when appropriate.
   const rows = useMemo(() => buildStockRows(snapshot, visibleLocations, locationId),
@@ -176,18 +178,18 @@ export default function InventoryPage() {
   });
 
   // Summary statistics.
-  const units = rows.reduce(
+  const units = filtered.reduce(
     (total, row) => total + quantity(row),
     0,
   );
 
-  const low = rows.filter(
+  const low = filtered.filter(
     (row) =>
       quantity(row) > 0 &&
       quantity(row) <= threshold,
   ).length;
 
-  const out = rows.filter(
+  const out = filtered.filter(
     (row) => quantity(row) === 0,
   ).length;
 
@@ -335,16 +337,7 @@ export default function InventoryPage() {
 
           <input
             aria-label={t("Search inventory")}
-            placeholder={
-              inventoryDemoMode
-                ? t(
-                    "Search product / SKU / barcode",
-                  )
-                : translate(
-                    "Search product / variant / SKU",
-                    "Buscar producto / variante / SKU",
-                  )
-            }
+            placeholder={t("Search product / SKU / barcode")}
             value={search}
             onChange={(event) =>
               setSearch(event.target.value)
@@ -543,6 +536,7 @@ export default function InventoryPage() {
                         <code className="inventory-sku">
                           {row.sku}
                         </code>
+                        {row.barcode && <div className="inventory-barcode">{row.barcode}</div>}
                       </td>
 
                       <td>{t(row.category)}</td>
