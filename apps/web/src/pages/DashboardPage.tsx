@@ -109,6 +109,13 @@ export default function DashboardPage() {
   return (
     <section className="dashboard-page dashboard-v2">
       {header}
+      {demoMode && (
+        <p className="ops-footnote">
+          {language === "es"
+            ? "Estos indicadores usan operaciones simuladas guardadas en este navegador."
+            : "These indicators use simulated operations saved in this browser."}
+        </p>
+      )}
       <div className="dash-panel dash-controls">
         <div className="dash-filters">
           <div className="dash-filter">
