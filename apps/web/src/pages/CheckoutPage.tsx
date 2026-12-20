@@ -313,7 +313,7 @@ export default function CheckoutPage() {
             <input
               type="search"
               aria-label={t("Search products")}
-              placeholder={t(demoMode ? "Search by product, SKU or barcode..." : "Search by product, variant or SKU...")}
+              placeholder={t("Search by product, SKU or barcode...")}
               value={search}
               onChange={(event) => setSearch(event.target.value)}
             />
