@@ -290,16 +290,10 @@ export default function InventoryPage() {
             </button>
           )}
 
-          {inventoryDemoMode && (
-            <Link
-              to="/inventory/count"
-              className="btn btn-primary"
-            >
-              <ClipboardCheck size={16} />
-
-              {t("Physical Stock Count")}
-            </Link>
-          )}
+          <Link to="/inventory/count" className="btn btn-primary">
+            <ClipboardCheck size={16} />
+            {t("Physical Stock Count")}
+          </Link>
         </div>
       </div>
 
@@ -607,8 +601,8 @@ export default function InventoryPage() {
                   "El inventario demo se guarda en este navegador y se comparte con Movimientos, Mermas, Conteos y Dashboard.",
                 )
               : translate(
-                  "Inventory shows Spring Boot balances. Sales, Stock Counts, Losses and Dashboard still use demo data and do not update these balances yet.",
-                  "Inventory muestra saldos de Spring Boot. Ventas, Conteos, Mermas y Dashboard todavía usan datos demo y aún no actualizan estos saldos.",
+                  "Movements, sales, losses and stock counts update the balances shown in Dashboard and Reports.",
+                  "Movimientos, Ventas, Mermas y Conteos actualizan los saldos que se muestran en Dashboard y Reportes.",
                 )}
           </p>
         </>
