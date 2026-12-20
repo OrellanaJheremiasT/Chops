@@ -21,11 +21,10 @@ import java.util.UUID;
 @Service
 public class ProductService {
 
-        /** Productos en memoria indexados por su identificador. */
-        private final Map<Long, ProductResponse> products =
-                new LinkedHashMap<>();
+    /** Productos en memoria indexados por su identificador. */
+    private final Map<Long, ProductResponse> products = new LinkedHashMap<>();
 
-        private long nextId = 1;
+    private long nextId = 1;
 
     /** Devuelve los productos registrados en el catálogo. */
     public synchronized List<ProductResponse> findAll() {
@@ -94,52 +93,52 @@ public class ProductService {
             long id,
             ProductRequest request
     ) {
-        // Exclude the product being edited so it can keep its own SKUs.
-        Set<String> occupiedSkus = new HashSet<>();
-
-        for (ProductResponse product : products.values()) {
-            if (product.id() == id) {
-                continue;
+        Set<String> skus = new HashSet<>();
+        Set<String> barcodes = new HashSet<>();
+        Map<String, String> previous = new LinkedHashMap<>();
+        String category = request.category().strip().replaceAll("(?U)\\s+", " ");
+        for (var product : products.values()) {
+            if (category.equalsIgnoreCase(product.category())) {
+                category = product.category();
             }
-
-            for (ProductResponse.VariantResponse variant
-                    : product.variants()) {
-                occupiedSkus.add(variant.sku());
+            for (var variant : product.variants()) {
+                if (product.id() == id) {
+                    previous.put(variant.sku(), variant.barcode());
+                } else {
+                    skus.add(variant.sku());
+                    if (!variant.barcode().isEmpty()) {
+                        barcodes.add(variant.barcode().toUpperCase(Locale.ROOT));
+                    }
+                }
             }
         }
 
-        Set<String> newSkus = new HashSet<>();
-
-        List<ProductResponse.VariantResponse> variants =
-                new ArrayList<>();
-
-        for (ProductRequest.VariantRequest variant
-                : request.variants()) {
-
-            String sku = variant.sku()
-                    .trim()
-                    .toUpperCase(Locale.ROOT);
-
-            if (!newSkus.add(sku)
-                    || occupiedSkus.contains(sku)) {
-                throw new ResponseStatusException(
-                        HttpStatus.CONFLICT,
-                        "SKU already exists: " + sku
-                );
+        List<ProductResponse.VariantResponse> variants = new ArrayList<>();
+        for (var variant : request.variants()) {
+            String sku = variant.sku().strip().toUpperCase(Locale.ROOT);
+            // Los clientes antiguos omiten el campo. El texto vacío lo elimina explícitamente.
+            String barcode = variant.barcode() == null
+                    ? previous.getOrDefault(sku, "") : variant.barcode().strip();
+            String code = barcode.toUpperCase(Locale.ROOT);
+            if (sku.length() > 64) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "SKU is too long");
             }
-
-            variants.add(
-                    new ProductResponse.VariantResponse(
-                            sku,
-                            variant.name().trim()
-                    )
-            );
+            if (skus.contains(sku)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "SKU already exists: " + sku);
+            }
+            if (barcodes.contains(sku) || (!code.isEmpty() && (skus.contains(code) || barcodes.contains(code)))) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Barcode already exists: " + (barcodes.contains(sku) ? sku : barcode));
+            }
+            skus.add(sku);
+            if (!code.isEmpty()) barcodes.add(code);
+            variants.add(new ProductResponse.VariantResponse(sku, variant.name().strip(), barcode));
         }
 
         return new ProductResponse(
                 id,
                 request.name().trim(),
-                request.category().trim(),
+                category,
                 request.price(),
                 List.copyOf(variants),
                 UUID.randomUUID().toString()
