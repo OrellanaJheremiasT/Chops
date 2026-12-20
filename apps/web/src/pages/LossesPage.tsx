@@ -102,12 +102,13 @@ export default function LossesPage() {
         <form className="ops-panel ops-form" onSubmit={submit} inert={pending || stock.loading || stock.failed} aria-busy={pending}>
           <h3>{t("Record a Loss")}</h3>
           <label htmlFor="loss-search">
-            {t(demoMode ? "Search product / SKU / barcode" : "Product, variant or SKU")}
+            {t("Search product / SKU / barcode")}
           </label>
           <div className="ops-search">
             <Search size={16} />
             <input
               id="loss-search"
+              onKeyDown={event => { if (event.key === "Enter") event.preventDefault(); }}
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
