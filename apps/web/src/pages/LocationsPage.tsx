@@ -47,6 +47,9 @@ type Tab = "branches" | "locations";
 /** Convierte el fallo de la operación en un mensaje visible. */
 function describeError(error: unknown, spanish: boolean): string {
   if (error instanceof ApiError) {
+    if (error.status === 409 && error.message === "Cannot deactivate a branch with stock") {
+      return spanish ? "Traslada las existencias antes de desactivar la sucursal." : error.message;
+    }
     if (error.status === 409 && error.message === "Cannot deactivate a location with stock") {
       return spanish ? "Traslada las existencias antes de desactivar la ubicación." : error.message;
     }
@@ -175,7 +178,7 @@ export default function LocationsPage() {
     const query = search.trim().toLowerCase();
 
     return branches.filter((branch) =>
-      `${branch.name} ${branch.address}`.toLowerCase().includes(query),
+      `#${branch.id} ${branch.name} ${branch.address}`.toLowerCase().includes(query),
     );
   }, [branches, search]);
 
@@ -614,7 +617,7 @@ export default function LocationsPage() {
                     {filteredBranches.map((branch) => (
                       <tr key={branch.id}>
                         <td>
-                          <strong>{branch.name}</strong>
+                          <strong>{branch.name}</strong> <small>#{branch.id}</small>
                         </td>
 
                         <td>{branch.address}</td>

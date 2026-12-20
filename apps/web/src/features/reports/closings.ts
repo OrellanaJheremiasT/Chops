@@ -14,7 +14,7 @@ export type Closing = {
 
 const CLOSINGS_KEY = "chops-report-closings-v1";
 
-function isClosing(value: unknown): value is Closing {
+export function isClosing(value: unknown): value is Closing {
   if (!value || typeof value !== "object") return false;
   return "id" in value && typeof value.id === "string" &&
     "name" in value && typeof value.name === "string" &&

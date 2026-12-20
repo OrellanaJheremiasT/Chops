@@ -170,7 +170,7 @@ function checked(input: ProductInput, id?: number): ProductInput {
   const next = { name: input.name.trim(), price: input.price, category: existing?.category ?? category, variants };
   if (!isProduct({ ...next, id: id ?? nextId }) || !next.name || !next.category ||
       next.name.length > 150 || next.category.length > 100 || variants.length > 100 ||
-      !variants.every(v => v.name && v.name.length <= 100 && v.sku.length <= 64) ||
+      !variants.every(v => v.name && v.name.length <= 100 && v.sku.length <= 64 && (v.barcode?.length ?? 0) <= 64) ||
       next.price >= 10 ** 10 || Number(next.price.toFixed(2)) !== next.price) {
     throw new ApiError(400, "Invalid product");
   }

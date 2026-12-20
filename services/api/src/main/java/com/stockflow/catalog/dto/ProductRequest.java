@@ -4,6 +4,11 @@ package com.stockflow.catalog.dto;
 import java.math.BigDecimal;
 import java.util.List;
 
+import tools.jackson.core.JsonParser;
+import tools.jackson.core.JsonToken;
+import tools.jackson.databind.DeserializationContext;
+import tools.jackson.databind.ValueDeserializer;
+import tools.jackson.databind.annotation.JsonDeserialize;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
@@ -48,7 +53,25 @@ public record ProductRequest(
 
         @NotBlank
         @Size(max = 100)
-        String name
+        String name,
 
-    ) {}
+        @Size(max = 64)
+        @JsonDeserialize(using = BarcodeReader.class)
+        String barcode
+    ) {
+        public VariantRequest(String sku, String name) {
+            this(sku, name, null);
+        }
+    }
+
+    /** Un número JSON ya perdió los ceros iniciales. El lector debe entregar texto. */
+    public static final class BarcodeReader extends ValueDeserializer<String> {
+        @Override
+        public String deserialize(JsonParser parser, DeserializationContext context) {
+            if (!parser.hasToken(JsonToken.VALUE_STRING)) {
+                return context.reportInputMismatch(String.class, "Barcode must be text");
+            }
+            return parser.getString();
+        }
+    }
 }

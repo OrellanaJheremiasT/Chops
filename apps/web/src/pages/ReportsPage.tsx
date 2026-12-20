@@ -1,4 +1,7 @@
-// Report periods filter the demo ledger. A saved closing captures a copy of the period's operations and the stock snapshot.
+import { ApiError, demoMode } from "../api/client";
+import { closePeriod, loadReportWithClosings } from "../api/reports";
+import { useApiSnapshot } from "../components/useApiSnapshot";
+import OperationHeader from "../components/OperationHeader";
 import { useEffect, useMemo, useState } from "react";
 import {
   Download,
@@ -19,13 +22,14 @@ import type { Operation } from "../demo/OperationsContext";
 
 import { useSubmission } from "../components/useSubmission";
 import { readClosings, saveClosing, watchClosings, type Closing } from "../features/reports/closings";
-import { lossAmount, sumUnits } from "../features/reports/operationTotals";
+import { formatCents, lossAmount, saleTotals, sumUnits } from "../features/reports/operationTotals";
 import { downloadCSV, downloadJSON, type CsvValue } from "../features/reports/exportFiles";
 
 import "../styles/reports.css";
 
 /** Identifica el intervalo temporal seleccionado para el reporte. */
 type Period = "week" | "month" | "custom" | "all";
+const emptyHistory: Operation[] = [];
 
 // Build a local calendar key so report boundaries match the dates selected in the browser.
 /** Convierte la fecha local en una clave de calendario. */
@@ -52,15 +56,23 @@ function monthStart() {
 /** Resume y exporta la actividad del período seleccionado. */
 export default function ReportsPage() {
   const { t, language } = useLanguage();
-  const { items, balances, operations } = useOperations();
+  const demo = useOperations();
+  const { snapshot, loading, loadError, refresh } = useApiSnapshot(loadReportWithClosings);
+  const source = demoMode ? demo : snapshot;
+  const operations = source?.operations ?? emptyHistory;
+  const items = source?.items ?? [];
+  const balances = source?.balances ?? {};
 
   const [period, setPeriod] = useState<Period>("month");
   const [start, setStart] = useState(monthStart);
   const [end, setEnd] = useState(() => dateKey(new Date()));
   const [closingName, setClosingName] = useState("");
 
-  const [closings, setClosings] = useState(readClosings);
-  useEffect(() => watchClosings(() => setClosings(readClosings())), []);
+  const [localClosings, setLocalClosings] = useState(() => demoMode ? readClosings() : null);
+  useEffect(() => {
+    if (demoMode) return watchClosings(() => setLocalClosings(readClosings()));
+  }, []);
+  const closings = demoMode ? localClosings : snapshot?.closings;
 
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -90,10 +102,13 @@ export default function ReportsPage() {
     const transfers = byType("transfer").length;
     const losses = byType("loss");
     const lossUnits = sumUnits(losses);
-    const lossCost = lossAmount(losses, items);
+    const lossCost = demoMode ? lossAmount(losses, demo.items) : null;
+    const { transactions, revenue } = saleTotals(periodOps);
     const shortages = sumUnits(byType("count").filter(op => (op.counted ?? 0) < (op.previous ?? 0)));
 
     return {
+      transactions,
+      revenue: revenue === null ? null : formatCents(revenue),
       received,
       dispatched,
       transfers,
@@ -101,7 +116,7 @@ export default function ReportsPage() {
       lossCost,
       shortages,
     };
-  }, [periodOps, items]);
+  }, [periodOps, demo.items]);
 
   const currentStock = Object.values(balances).reduce(
     (sum, balance) => sum + balance.exhibition + balance.warehouse,
@@ -123,7 +138,7 @@ export default function ReportsPage() {
       stock.exhibition,
       stock.warehouse,
       stock.exhibition + stock.warehouse,
-      item.cost,
+      "cost" in item && typeof item.cost === "number" ? item.cost : undefined,
       item.price,
     ];
   });
@@ -143,6 +158,8 @@ export default function ReportsPage() {
     "Physical Count",
     "Source Location ID",
     "Destination Location ID",
+    "Receipt ID",
+    "Unit Price (PEN)",
   ];
 
   /** Convierte el historial seleccionado en filas de exportación. */
@@ -165,6 +182,8 @@ export default function ReportsPage() {
         op.counted,
         op.fromLocationId,
         op.toLocationId,
+        op.receiptId,
+        op.unitCents === undefined ? undefined : formatCents(BigInt(op.unitCents)),
       ];
     });
   }
@@ -200,6 +219,8 @@ export default function ReportsPage() {
       ["Metric", "Value", "Unit"],
       [
         ["Operations", periodOps.length, "records"],
+        ["Sales", stats.revenue, "PEN"],
+        ["Transactions", stats.transactions, "receipts"],
         ["Stock received", String(stats.received), "units"],
         ["Stock dispatched", String(stats.dispatched), "units"],
         ["Transfers", stats.transfers, "operations"],
@@ -226,28 +247,44 @@ export default function ReportsPage() {
       return;
     }
 
+    if (loading || loadError) return;
+    const name = closingName.trim() || `${start} — ${end}`;
     try {
-      const closing: Closing = {
-        id: crypto.randomUUID(),
-        name: closingName.trim() || `${start} — ${end}`,
-        start,
-        end,
-        createdAt: new Date().toISOString(),
-        operations: periodOps,
-        stockSnapshot: balances,
-      };
-      const saved = await saveClosing(closing);
-      setClosings(readClosings());
-      if (!saved) {
-        setError(t("This period has already been closed."));
-        return;
+      if (demoMode) {
+        const closing: Closing = {
+          id: crypto.randomUUID(), name, start, end,
+          createdAt: new Date().toISOString(), operations: periodOps, stockSnapshot: balances,
+        };
+        const saved = await saveClosing(closing);
+        setLocalClosings(readClosings());
+        if (!saved) {
+          setError(t("This period has already been closed."));
+          return;
+        }
+      } else {
+        // El cierre requiere la revisión del último movimiento de todo el inventario.
+        await closePeriod(name, start, end, Number(operations[0]?.id ?? 0));
       }
       setClosingName("");
       setMessage(t("Close saved."));
-    } catch {
-      setError(t("Unable to save the closing."));
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 409) {
+        setError(t(cause.message));
+      } else {
+        setError(t(demoMode ? "Unable to save the closing."
+          : "Could not confirm the operation. Check the history before retrying."));
+      }
+    } finally {
+      if (!demoMode) refresh();
     }
   });
+
+  const header = (
+    <OperationHeader title="Reports & Analytics"
+      description="Download reports, review performance and archive period closings."
+      loading={loading} error={loadError} pending={pending} refresh={refresh} />
+  );
+  if (!source || loadError) return header;
 
   const cards = [
     {
@@ -272,7 +309,7 @@ export default function ReportsPage() {
     },
     {
       label: "Estimated loss cost",
-      value: `S/ ${stats.lossCost}`,
+      value: stats.lossCost === null ? "—" : `S/ ${stats.lossCost}`,
       icon: AlertTriangle,
     },
     {
@@ -284,20 +321,9 @@ export default function ReportsPage() {
 
   return (
     <section className="reports-page">
-      <header className="reports-heading">
-        <div>
-          <h2>{t("Reports & Analytics")}</h2>
-          <p>
-            {t(
-              "Download reports, review performance and archive period closings.",
-            )}
-          </p>
-        </div>
+      {header}
 
-        <span className="badge badge-info">{t("Demo / Local")}</span>
-      </header>
-
-      <section className="reports-panel reports-filters">
+      <section className="reports-panel reports-filters" inert={pending || loading}>
         <h3>{t("Report period")}</h3>
 
         <div className="reports-filter-grid">
@@ -374,17 +400,21 @@ export default function ReportsPage() {
           <strong>{stats.dispatched}</strong>
         </div>
 
-        <p className="reports-caveat">
-          {t(
-            "Sales and profitability reports are pending Checkout integration.",
-          )}
-        </p>
+        <div className="reports-line">
+          <span>{t("Sales")}</span>
+          <strong>{stats.revenue === null ? "—" : `S/ ${stats.revenue}`}</strong>
+        </div>
+        <div className="reports-line">
+          <span>{t("Transactions")}</span>
+          <strong>{stats.transactions}</strong>
+        </div>
+        {!demoMode && <p className="reports-caveat">{t("Unit costs are unavailable in the API.")}</p>}
       </section>
 
       <section className="reports-panel">
         <h3>{t("Download reports")}</h3>
 
-        <div className="reports-download-grid">
+        <div className="reports-download-grid" inert={loading || pending}>
           <button type="button" onClick={exportSummary}>
             <Download size={16} />
             {t("Download summary CSV")}
@@ -468,8 +498,13 @@ export default function ReportsPage() {
             type="button"
             disabled={!closings}
             onClick={() =>
-              downloadJSON("chops-demo-backup.json", {
+              downloadJSON(demoMode ? "chops-demo-backup.json" : "chops-api-backup.json", {
                 app: "Chops",
+                ...(snapshot && {
+                  branches: snapshot.branches,
+                  locations: snapshot.areas,
+                  physical: snapshot.physical,
+                }),
                 exportedAt: new Date().toISOString(),
                 items,
                 balances,
@@ -516,7 +551,7 @@ export default function ReportsPage() {
           <button
             type="button"
             className="btn btn-primary"
-            disabled={pending || !closings || period === "all" || !validPeriod}
+            disabled={pending || loading || !closings || period === "all" || !validPeriod}
             onClick={createClosing}
           >
             {t("Close selected period")}
@@ -618,7 +653,8 @@ export default function ReportsPage() {
 
       <p className="reports-caveat">
         {t(
-          "Closings are local snapshots, not accounting or tax-certified books.",
+          demoMode ? "Closings are local snapshots, not accounting or tax-certified books."
+            : "Closings are stored in server memory and are cleared when the API restarts.",
         )}
       </p>
     </section>

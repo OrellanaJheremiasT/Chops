@@ -13,6 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.stockflow.catalog.service.ProductService;
+import com.stockflow.sales.dto.SaleRequest;
 import com.stockflow.inventory.dto.MovementRequest;
 import com.stockflow.inventory.service.InventoryService;
 
@@ -36,7 +37,10 @@ public class SaleService {
             Instant createdAt,
             long locationId,
             List<SaleLine> lines,
-            BigDecimal total) {}
+            BigDecimal total,
+            String method,
+            BigDecimal paid,
+            BigDecimal change) {}
 
     private final ProductService products;
     private final InventoryService inventory;
@@ -44,6 +48,16 @@ public class SaleService {
     private final List<Sale> sales = new ArrayList<>();
     /** Identificador reservado para la próxima venta aceptada. */
     private long nextSaleId = 1;
+
+    /** Una salida manual puede tener el mismo motivo escrito que un comprobante. */
+    public record SaleRef(long saleId, BigDecimal unitPrice) {}
+    private final Map<Long, SaleRef> receipts = new LinkedHashMap<>();
+
+    public Map<Long, SaleRef> receiptsByMovement() {
+        synchronized (inventory) {
+            return Map.copyOf(receipts);
+        }
+    }
 
     /** Conecta los precios del catálogo con el libro de inventario que registra las salidas. */
     public SaleService(ProductService products, InventoryService inventory) {
@@ -53,6 +67,17 @@ public class SaleService {
 
     /** Valida todo el carrito antes de registrar la venta y sus salidas. */
     public Sale register(long locationId, List<RequestedLine> requestedLines) {
+        return register(locationId, requestedLines, null);
+    }
+
+    public Sale register(SaleRequest request) {
+        var lines = request.lines().stream()
+                .map(line -> new RequestedLine(line.sku(), line.quantity()))
+                .toList();
+        return register(request.locationId(), lines, request);
+    }
+
+    private Sale register(long locationId, List<RequestedLine> requestedLines, SaleRequest checkout) {
         Map<String, Long> quantities = groupLines(requestedLines);
 
         // Inventory movements and catalog/location updates use this same monitor.
@@ -78,18 +103,36 @@ public class SaleService {
                 total = total.add(subtotal);
             }
 
-            Sale sale = new Sale(
-                    nextSaleId, Instant.now(), locationId, List.copyOf(lines), total);
+            // Comprobar cada cotización, incluso si varias líneas tienen el mismo SKU.
+            if (checkout != null) {
+                for (var line : checkout.lines()) {
+                    String sku = line.sku().trim().toUpperCase(Locale.ROOT);
+                    if (prices.get(sku).compareTo(line.unitPrice()) != 0) {
+                        throw new ResponseStatusException(HttpStatus.CONFLICT,
+                                "The catalog changed. Review the cart before paying.");
+                    }
+                }
+            }
+
+            String method = checkout == null ? "cash" : checkout.method();
+            BigDecimal paid = checkout == null ? total : checkout.paid();
+            if (paid.compareTo(total) < 0 || ("card".equals(method) && paid.compareTo(total) != 0)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid payment amount");
+            }
+
+            Sale sale = new Sale(nextSaleId, Instant.now(), locationId, List.copyOf(lines),
+                    total, method, paid, paid.subtract(total));
             String reason = "Sale #" + sale.id();
 
             for (SaleLine line : sale.lines()) {
-                inventory.register(new MovementRequest(
+                var movement = inventory.register(new MovementRequest(
                         MovementRequest.Kind.OUT,
                         line.sku(),
                         locationId,
                         null,
                         line.quantity(),
                         reason));
+                receipts.put(movement.id(), new SaleRef(sale.id(), line.unitPrice()));
             }
 
             sales.add(sale);

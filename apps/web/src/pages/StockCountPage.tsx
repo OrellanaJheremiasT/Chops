@@ -1,21 +1,27 @@
 import { editCount, type CountDraft } from "../features/inventory/countDraft";
 import { useSubmission } from "../components/useSubmission";
-import { locationOptions, listLocations } from "../demo/locations";
+import { demoMode } from "../api/client";
+import { createCount, listCounts } from "../api/counts";
+import { operationError } from "../api/operations";
+import { useStockOperations } from "../features/inventory/useStockOperations";
+import OperationHeader from "../components/OperationHeader";
 // Record the difference from a physical count. Zero is a valid count and can reduce the recorded quantity to zero.
 import { useState } from "react";
 import { ClipboardCheck, Search } from "lucide-react";
 import { useLanguage } from "../i18n/languageHook";
 import ChopsSelect from "../components/ChopsSelect";
-import { useOperations } from "../demo/operationsHook";
 import { itemLabel, findItems } from "../demo/operationsHelpers";
 import "../styles/stock-count.css";
 /** Compara las unidades contadas con el saldo teórico. */
 export default function StockCountPage() {
   const { t, language } = useLanguage();
-  const { items, physical, operations, countStock } = useOperations();
+  const stock = useStockOperations(listCounts);
+  const { items, physical, options } = stock;
   const [search, setSearch] = useState("");
   const [sku, setSku] = useState("");
-  const [area, setArea] = useState(() => locationOptions()[0]?.value ?? "");
+  const [selection, setArea] = useState<string | null>(null);
+  const area = selection === null ? options[0]?.value ?? ""
+    : options.some(option => option.value === selection) ? selection : "";
   const [draft, setDraft] = useState<CountDraft | null>(null);
   const count = draft?.value ?? "";
   const [note, setNote] = useState("");
@@ -29,42 +35,56 @@ export default function StockCountPage() {
     Number.isSafeInteger(Number(count)) &&
     Number(count) >= 0;
   const difference = valid ? Number(count) - current : null;
-  const counts = operations.filter((o) => o.kind === "count");
+  const counts = demoMode ? stock.demo.operations.filter(o => o.kind === "count") : stock.history;
+  const available = Boolean(area) && items.some(item => item.sku === sku);
   /** Registra el conteo físico de la variante seleccionada. */
   const { pending, submit } = useSubmission(async () => {
     setError("");
     setSuccess("");
-    const err = await countStock(
-      sku,
-      Number(area),
-      count.trim() === "" ? NaN : Number(count),
-      note,
-      draft?.expected ?? current,
-    );
-    if (err) {
-      if (err === "Stock changed. Review the count before saving.") setDraft(null);
-      setError(t(err));
+    if (stock.loading || stock.failed) return;
+    if (!available) {
+      setError("Select a product and location.");
       return;
     }
-    setSuccess(t("Stock count saved. Difference recorded as unexplained."));
+    if (stale || !draft || !valid) {
+      setError(stale ? "Stock changed. Review the count before saving." : "Enter a valid physical count.");
+      return;
+    }
+    if (demoMode) {
+      const err = await stock.demo.countStock(sku, Number(area), Number(count), note, draft.expected);
+      if (err) {
+        if (err === "Stock changed. Review the count before saving.") setDraft(null);
+        setError(err);
+        return;
+      }
+    } else {
+      try {
+        await createCount({ sku, locationId: Number(area), counted: Number(count), note, expected: draft.expected });
+      } catch (cause) {
+        const detail = operationError(cause);
+        if (detail === "Stock changed. Review the count before saving.") setDraft(null);
+        setError(detail);
+        return;
+      } finally {
+        stock.refresh();
+      }
+    }
+    setSuccess("Stock count saved. Difference recorded as unexplained.");
     setDraft(null);
     setNote("");
   });
+  const header = (
+    <OperationHeader title="Physical Stock Count"
+      description="Compare physical stock against registered stock and document differences."
+      loading={stock.loading} error={stock.loadError} pending={pending} refresh={stock.refresh} />
+  );
+  if (!stock.ready) return header;
+
   return (
     <section className="ops-page">
-      <header className="ops-heading">
-        <div>
-          <h2>{t("Physical Stock Count")}</h2>
-          <p>
-            {t(
-              "Compare physical stock against registered stock and document differences.",
-            )}
-          </p>
-        </div>
-        <span className="badge badge-info">{t("Demo Data")}</span>
-      </header>
+      {header}
       <div className="ops-columns">
-        <form className="ops-panel ops-form" onSubmit={submit} inert={pending} aria-busy={pending}>
+        <form className="ops-panel ops-form" onSubmit={submit} inert={pending || stock.loading || stock.failed} aria-busy={pending}>
           <h3>{t("New Stock Count")}</h3>
           <label htmlFor="count-search">
             {t("Search product / SKU / barcode")}
@@ -73,6 +93,7 @@ export default function StockCountPage() {
             <Search size={16} />
             <input
               id="count-search"
+              onKeyDown={event => { if (event.key === "Enter") event.preventDefault(); }}
               value={search}
               placeholder={t("Type to find a product...")}
               onChange={(e) => {
@@ -96,6 +117,9 @@ export default function StockCountPage() {
                   aria-selected={sku === i.sku}
                   className={sku === i.sku ? "selected" : ""}
                   onClick={() => {
+                    if (area) setArea(area);
+                    setError("");
+                    setSuccess("");
                     setSku(i.sku);
                     setSearch(`${i.name} ${i.variant}`);
                     setDraft(null);
@@ -112,14 +136,17 @@ export default function StockCountPage() {
             value={area}
             onChange={(value) => {
               setArea(value);
+              setError("");
+              setSuccess("");
               setDraft(null);
             }}
-            options={locationOptions()}
+            options={options}
           />
+          {!area && <p role="status">{t(options.length ? "Select a product and location." : "No active locations.")}</p>}
           <div className="ops-count-compare">
             <div>
               <small>{t("System stock")}</small>
-              <strong>{sku ? current : "—"}</strong>
+              <strong>{available ? current : "—"}</strong>
             </div>
             <div>
               <small>{t("Physical count")}</small>
@@ -132,7 +159,7 @@ export default function StockCountPage() {
                   difference !== null && difference < 0 ? "ops-negative" : ""
                 }
               >
-                {difference === null || !sku
+                {difference === null || !available
                   ? "—"
                   : difference > 0
                     ? `+${difference}`
@@ -143,6 +170,7 @@ export default function StockCountPage() {
           <label htmlFor="count-number">{t("Physical count")}</label>
           <input
             id="count-number"
+            disabled={!available}
             required
             type="number"
             min="0"
@@ -171,15 +199,16 @@ export default function StockCountPage() {
           </p>
           {(error || stale) && (
             <p className="ops-error" role="alert">
-              {stale ? t("Stock changed. Review the count before saving.") : error}
+              {stale ? t("Stock changed. Review the count before saving.") : t(error)}
             </p>
           )}
           {success && (
             <p className="ops-success" role="status">
-              {success}
+              {t(success)}
             </p>
           )}
-          <button type="submit" className="btn btn-primary ops-primary">
+          <button type="submit" className="btn btn-primary ops-primary"
+            disabled={!available || stale || pending || stock.loading || stock.failed}>
             <ClipboardCheck size={16} />
             {t("Save Count")}
           </button>
@@ -199,7 +228,7 @@ export default function StockCountPage() {
                 </small>
                 <p>
                   {o.sku} ·{" "}
-                  {listLocations().find(loc => loc.id === (o.fromLocationId ?? o.toLocationId))?.name ?? (o.fromLocationId ?? o.toLocationId)}
+                  {stock.locationName(o.fromLocationId ?? o.toLocationId ?? 0) ?? (o.fromLocationId ?? o.toLocationId)}
                 </p>
                 <p>
                   {t("System stock")}: {o.previous} → {t("Physical count")}:{" "}

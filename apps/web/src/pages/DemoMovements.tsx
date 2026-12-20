@@ -147,6 +147,7 @@ export default function DemoMovements() {
             <Search size={17} />
             <input
               id="sm-find"
+              onKeyDown={event => { if (event.key === "Enter") event.preventDefault(); }}
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);

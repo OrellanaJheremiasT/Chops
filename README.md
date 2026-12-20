@@ -32,18 +32,18 @@ The project uses a **React + TypeScript** frontend and a **Java + Spring Boot** 
 
 | Module | Current scope |
 | --- | --- |
-| **Dashboard** | Store KPIs, low-stock alerts, stock movements, loss metrics, and sales charts based on recorded demo exits |
+| **Dashboard** | Branch KPIs, stock alerts, losses and sales charts based on receipt prices |
 | **Products** | Product catalog, categories, and independent SKUs for variants |
 | **Locations** | Branches with exhibition and warehouse storage areas |
 | **Inventory** | Stock balances by location, consolidated views, and movement registration |
-| **Sales** | Demo point-of-sale screen with cart, payment selection, and receipts |
+| **Sales** | Exhibition checkout with cart, payment selection, receipts and recent sales |
 | **Stock Movements** | Receive, dispatch, and transfer inventory with movement history |
 | **Losses & Shrinkage** | Register expired, damaged, quality-related, and other losses; distinguish confirmed theft from unexplained shortages |
 | **Physical Stock Count** | Compare counted quantities with recorded stock and document discrepancies |
-| **Reports & Analytics** | Period filters, operational summaries, local report closings, and CSV/JSON exports |
+| **Reports & Analytics** | Period filters, operational summaries, period closings, and CSV/JSON exports |
 | **Interface** | Responsive layout, light/dark themes, and English/Spanish language options |
 
-> **Demo-data notice:** Not every module currently shares the same backend data source. Some figures and transactions are illustrative. Demo checkout, losses and counts update the browser-local ledger by physical location. The dashboard uses this ledger. In development the inventory screen reads the separate Spring Boot ledger.
+> **Data sources.** In development and builds with `VITE_API_URL`, Dashboard, Inventory, Movements, Sales, Losses, Physical Stock Count and Reports share the Spring Boot ledger. Restarting the API clears its in-memory records, including period closings. Pages without an API URL uses the separate browser ledger and local closings. A failed API request does not switch the page to demo mode.
 
 ## Technology stack
 
@@ -136,6 +136,19 @@ The backend currently provides endpoints in these areas:
 | Storage locations | `/api/v1/locations` |
 | Inventory balances | `/api/v1/inventory/balances` |
 | Inventory movements | `/api/v1/inventory/movements` |
+| Sales (GET, POST) | `/api/v1/sales` |
+| Losses (GET, POST) | `/api/v1/losses` |
+| Physical stock counts (GET, POST) | `/api/v1/inventory/counts` |
+| Dashboard and report data (GET) | `/api/v1/reports` |
+| Period closings (GET, POST) | `/api/v1/reports/closings` |
+
+A stock count sends `sku`, `locationId`, `expected`, `counted` and an optional `note`. Zero is valid. A stale or unchanged balance returns HTTP 409 without an adjustment. Accepted differences create one inventory movement. Shortages remain unexplained unless separately investigated.
+
+Dashboard and Reports read the same stock and movement snapshot. Receipt identifiers link sales to movements and preserve the original price. An ordinary dispatch is excluded from sales even when its reason resembles a receipt.
+
+A closing sends `name`, inclusive `start` and `end` dates, the browser's `timeZone` and `lastMovementId` (zero for an empty ledger). The API copies period operations and current balances by SKU and location. A duplicate period or a changed ledger returns HTTP 409. Download closing JSON before restarting the API to keep a copy.
+
+Checkout sends the location, payment method, amount received and the SKU, quantity and displayed unit price of each line. The server checks prices and stock before any exit. Card payments are simulated. Each loss creates one exit and retains its reason and note. The API catalog does not provide unit costs, so live loss reports omit cost estimates.
 
 Inventory movement quantities are positive whole units. A request containing `1.7` returns HTTP 400 before either balance or the movement history changes. A numeric value such as `2.0` represents two units.
 
@@ -180,7 +193,8 @@ On Windows, replace `./mvnw` with `.\mvnw.cmd`.
 - [x] Inventory movements, losses, stock counts, and reporting interfaces
 - [x] CSV/JSON export capabilities in reports
 - [x] GitHub Actions workflows and Dependabot configuration
-- [ ] Connect sales, inventory, stock movements, losses, and dashboard to one consistent data model
+- [x] Connect sales and losses to the inventory and stock movements API
+- [x] Connect dashboard, stock counts and reports to the same ledger
 - [ ] Replace in-memory/demo data with persistent database storage
 - [ ] Extend end-to-end coverage across demo and API workflows
 - [ ] Authentication, authorization, and production security hardening
