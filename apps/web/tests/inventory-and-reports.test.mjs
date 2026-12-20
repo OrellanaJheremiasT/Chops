@@ -29,7 +29,13 @@ test("balances follow branch and location filters, including empty variants", ()
   assert.deepEqual(quantities([shop], "all"), [[8, 0], [0, 0]]);
   assert.deepEqual(quantities([shop, depot], "2"), [[0, 13], [0, 0]]);
   assert.deepEqual(buildStockRows(null, [], "all"), []);
-  assert.deepEqual(buildStockRows({ ...snapshot, locations: [] }, [], "all"), []);
+});
+
+test("antes de crear ubicaciones el catálogo muestra cada SKU con cero unidades", () => {
+  const rows = buildStockRows({ ...snapshot, locations: [], balances: [] }, [], "all");
+  assert.deepEqual(rows.map(row => [row.sku, row.exhibition, row.warehouse]), [
+    ["ABC", 0, 0], ["XYZ", 0, 0],
+  ]);
 });
 
 test("CSV preserves amounts, escapes quotes and protects formula-like cells", () => {
