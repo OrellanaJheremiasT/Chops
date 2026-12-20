@@ -372,8 +372,10 @@ export function activeLocations() {
     demoBranches.some(branch => branch.id === loc.branchId && branch.active)));
 }
 
-export function locationOptions() {
-  return activeLocations().map(loc => ({
+/** El historial conserva el nombre de las ubicaciones que ya no admiten movimientos. */
+export function locationOptions({ includeInactive = false } = {}) {
+  const locations = includeInactive ? listLocations() : activeLocations();
+  return locations.map(loc => ({
     value: String(loc.id),
     label: [demoBranches.find(b => b.id === loc.branchId)?.name, loc.name].filter(Boolean).join(" · "),
   }));

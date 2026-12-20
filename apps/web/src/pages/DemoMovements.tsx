@@ -1,6 +1,6 @@
 import { sumUnits } from "../features/reports/operationTotals";
 import { useSubmission } from "../components/useSubmission";
-import { locationOptions, listLocations } from "../demo/locations";
+import { locationOptions } from "../demo/locations";
 // Route demo movements through the shared operations ledger so balances and history update together.
 import { useMemo, useState } from "react";
 import {
@@ -25,8 +25,9 @@ export default function DemoMovements() {
   const [kind, setKind] = useState<Kind>("in");
   const [search, setSearch] = useState("");
   const [sku, setSku] = useState("");
-  const [from, setFrom] = useState(() => locationOptions().at(-1)?.value ?? "");
-  const [to, setTo] = useState(() => locationOptions()[0]?.value ?? "");
+  const options = locationOptions();
+  const [from, setFrom] = useState(() => options.at(-1)?.value ?? "");
+  const [to, setTo] = useState(() => options[0]?.value ?? "");
   const [quantity, setQuantity] = useState("");
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
@@ -43,12 +44,23 @@ export default function DemoMovements() {
   );
   /** Suma las unidades de las operaciones del tipo indicado. */
   const total = (kind: Kind) => sumUnits(daily.filter(op => op.kind === kind));
+  const products = new Map(items.map(item => [item.sku, itemLabel(item)]));
+  const locations = new Map(locationOptions({ includeInactive: true }).map(
+    option => [Number(option.value), option.label],
+  ));
+
+  function locationLabel(id: number | null) {
+    return id === null ? t("External") : locations.get(id) ?? `#${id}`;
+  }
+
   const history = operations.filter((op) => {
     if (!["in", "out", "transfer"].includes(op.kind)) return false;
     const text = [
-      op.sku,
+      op.id,
+      products.get(op.sku) ?? op.sku,
       op.reason,
-      items.find((i) => i.sku === op.sku)?.name ?? "",
+      locationLabel(op.fromLocationId),
+      locationLabel(op.toLocationId),
     ]
       .join(" ")
       .toLowerCase();
@@ -200,7 +212,7 @@ export default function DemoMovements() {
                 ariaLabel={t("Source Location")}
                 value={from}
                 onChange={(value) => setFrom(value)}
-                options={locationOptions()}
+                options={options}
               />
               {selected && from && (
                 <small>{t("Available Stock")}: {physical[sku]?.[Number(from)] ?? 0}</small>
@@ -217,7 +229,7 @@ export default function DemoMovements() {
                 ariaLabel={t("Destination Location")}
                 value={to}
                 onChange={(value) => setTo(value)}
-                options={locationOptions()}
+                options={options}
               />
             </>
           )}
@@ -286,16 +298,8 @@ export default function DemoMovements() {
                     )}
                   </small>
                 </div>
-                <p>{items.find(i => i.sku === op.sku)?.name ?? op.sku}</p>
-                <p>
-                  {op.fromLocationId
-                    ? listLocations().find(loc => loc.id === op.fromLocationId)?.name
-                    : t("External")}
-                  {" → "}
-                  {op.toLocationId
-                    ? listLocations().find(loc => loc.id === op.toLocationId)?.name
-                    : t("External")}
-                </p>
+                <p>{products.get(op.sku) ?? op.sku}</p>
+                <p>{locationLabel(op.fromLocationId)} → {locationLabel(op.toLocationId)}</p>
                 <strong>
                   {op.quantity} {t("Units")}
                 </strong>

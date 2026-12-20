@@ -109,6 +109,16 @@ test("Pages product and location clients keep demo writes within the local catal
     });
     await locations.updateLocation(extra.id, { ...extra, name: "Annex 2" });
     await locations.deleteLocation(extra.id);
+    const demo = await vite.ssrLoadModule("/src/demo/locations.ts");
+    const warehouse = defaults.find(loc => loc.type === "warehouse");
+    const byId = option => option.value === String(warehouse.id);
+    assert.equal(demo.locationOptions().find(byId).label, "Test branch · Warehouse");
+    await locations.updateBranch(branch.id, { ...branch, active: false });
+    assert.equal(demo.locationOptions().some(byId), false);
+    const history = demo.locationOptions({ includeInactive: true });
+    assert.equal(history.find(byId).label, "Test branch · Warehouse");
+    assert.ok(history.some(option => option.label === "Main Store · Warehouse"));
+
     await locations.updateBranch(branch.id, { ...branch, name: "Renamed" });
     await locations.deleteBranch(branch.id);
     assert.ok(
