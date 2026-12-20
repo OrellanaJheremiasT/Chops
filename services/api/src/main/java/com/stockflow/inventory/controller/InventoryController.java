@@ -2,6 +2,8 @@
 package com.stockflow.inventory.controller;
 
 import com.stockflow.inventory.dto.BalanceResponse;
+import com.stockflow.inventory.dto.CountRequest;
+import com.stockflow.inventory.dto.CountResponse;
 import com.stockflow.inventory.dto.MovementRequest;
 import com.stockflow.inventory.dto.MovementResponse;
 import com.stockflow.inventory.service.InventoryService;
@@ -42,6 +44,17 @@ public class InventoryController {
             @RequestParam(required = false) Long locationId
     ) {
         return service.findMovements(sku, locationId);
+    }
+
+    @GetMapping("/counts")
+    public List<CountResponse> counts() {
+        return service.findCounts();
+    }
+
+    @PostMapping("/counts")
+    @ResponseStatus(HttpStatus.CREATED)
+    public CountResponse count(@Valid @RequestBody CountRequest request) {
+        return service.count(request);
     }
 
     /** Registra una entrada, salida o transferencia. */
