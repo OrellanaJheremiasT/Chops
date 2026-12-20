@@ -346,6 +346,15 @@ public class InventoryService {
     // Keep active-state and reference checks atomic with register() across services.
     /** Aplica los cambios de nombre, dirección o actividad de la sucursal. */
     public synchronized BranchResponse updateBranch(long id, BranchRequest request) {
+        if (Boolean.FALSE.equals(request.active())) {
+            var areas = locations.findLocations().stream()
+                    .filter(area -> Objects.equals(area.branchId(), id))
+                    .map(LocationResponse::id).collect(Collectors.toSet());
+            if (balances.entrySet().stream().anyMatch(entry ->
+                    areas.contains(entry.getKey().locationId()) && entry.getValue() > 0)) {
+                throw conflict("Cannot deactivate a branch with stock");
+            }
+        }
         return locations.updateBranch(id, request);
     }
 
