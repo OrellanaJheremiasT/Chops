@@ -211,14 +211,13 @@ export default function ProductsPage() {
       product.variants.some(
         (variant) =>
           variant.sku.toLowerCase().includes(query) ||
-          (productsDemoMode &&
-            Boolean(variant.barcode?.toLowerCase().includes(query))),
+          Boolean(variant.barcode?.toLowerCase().includes(query)),
       ),
   );
 
   /** Suma las unidades de las variantes usando la fuente activa de inventario. */
-  function totalStock(product: Product): number {
-    const skus = new Set(product.variants.map((variant) => variant.sku));
+  function totalStock(variants: ProductVariant[]): number {
+    const skus = new Set(variants.map((variant) => variant.sku));
     let total = 0;
 
     for (const sku of skus) {
@@ -301,7 +300,7 @@ export default function ProductsPage() {
       variants: editing.variants.map((variant) => ({
         sku: variant.sku.trim().toUpperCase(),
         name: variant.name.trim(),
-        ...(productsDemoMode ? { barcode: variant.barcode?.trim() ?? "" } : {}),
+        barcode: variant.barcode?.trim() ?? "",
       })),
     };
 
@@ -343,6 +342,15 @@ export default function ProductsPage() {
       skus.some((sku) => usedSkus.has(sku))
     ) {
       setFormError(t("Each SKU must be unique."));
+      return;
+    }
+
+    // Las versiones anteriores de la API omiten barcode incluso al guardar.
+    if (!productsDemoMode && products.length && products.every(p => p.variants.every(v => v.barcode === undefined))
+        && payload.variants.some(v => v.barcode)) {
+      setFormError(spanish
+        ? "La API activa aún no admite códigos de barras. Actualiza el servidor antes de guardar."
+        : "The running API does not support barcodes yet. Update the server before saving.");
       return;
     }
 
@@ -469,13 +477,9 @@ export default function ProductsPage() {
           <Search size={17} aria-hidden="true" />
           <input
             aria-label={t("Search products")}
-            placeholder={
-              productsDemoMode
-                ? spanish
-                  ? "Buscar por nombre, categoría, SKU o código de barras..."
-                  : "Search by name, category, SKU or barcode..."
-                : t("Search by name, category or SKU...")
-            }
+            placeholder={spanish
+              ? "Buscar por nombre, categoría, SKU o código de barras..."
+              : "Search by name, category, SKU or barcode..."}
             value={search}
             onChange={(event) => setSearch(event.target.value)}
           />
@@ -545,7 +549,8 @@ export default function ProductsPage() {
             {!loading &&
               loadError === null &&
               filteredProducts.map((product) => {
-                const units = totalStock(product);
+                const variants = product.variants.filter(v => !exact.length || matchesCode(v, code));
+                const units = totalStock(variants);
                 const availability = units === 0 ? "Out of Stock" : units <= threshold ? "Low Stock" : "In Stock";
                 return (
                 <tr key={product.id}>
@@ -555,10 +560,10 @@ export default function ProductsPage() {
                   <td>{product.category}</td>
                   <td>
                     <div className="product-variants">
-                      {product.variants.filter(v => !exact.length || matchesCode(v, code)).map((variant) => (
+                      {variants.map((variant) => (
                         <span key={variant.sku}>
                           {variant.name}: <code>{variant.sku}</code>
-                          {productsDemoMode && variant.barcode && (
+                          {variant.barcode && (
                             <>
                               {" "}
                               · <code>{variant.barcode}</code>
@@ -785,23 +790,24 @@ export default function ProductsPage() {
                   />
                 </div>
 
-                {productsDemoMode && (
-                  <div className="field">
-                    <label htmlFor={`variant-barcode-${index}`}>
-                      {spanish ? "Código de barras" : "Barcode"}
-                    </label>
-                    <input
-                      id={`variant-barcode-${index}`}
-                      type="text"
-                      maxLength={64}
-                      value={variant.barcode ?? ""}
-                      onChange={(event) =>
-                        updateVariant(index, "barcode", event.target.value)
-                      }
-                      disabled={working}
-                    />
-                  </div>
-                )}
+                <div className="field">
+                  <label htmlFor={`variant-barcode-${index}`}>
+                    {spanish ? "Código de barras" : "Barcode"}
+                  </label>
+                  <input
+                    id={`variant-barcode-${index}`}
+                    type="text"
+                    maxLength={64}
+                    value={variant.barcode ?? ""}
+                    onKeyDown={event => {
+                      if (event.key === "Enter") event.preventDefault();
+                    }}
+                    onChange={(event) =>
+                      updateVariant(index, "barcode", event.target.value)
+                    }
+                    disabled={working}
+                  />
+                </div>
 
                 {editing.variants.length > 1 && (
                   <button
