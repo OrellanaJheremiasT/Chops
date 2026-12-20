@@ -1,4 +1,8 @@
-import { formatCents, sumUnits } from "../features/reports/operationTotals";
+import { demoMode } from "../api/client";
+import { loadReport } from "../api/reports";
+import { useApiSnapshot } from "../components/useApiSnapshot";
+import OperationHeader from "../components/OperationHeader";
+import { formatCents, sumUnits, saleTotals } from "../features/reports/operationTotals";
 import { Link } from "react-router-dom";
 import { lowStockThreshold, thresholdKey } from "../features/inventory/lowStock";
 import { listBranches, listLocations } from "../demo/locations";
@@ -44,7 +48,8 @@ function loadIndicators(): string[] {
 /** Presenta los indicadores de inventario y actividad de la tienda. */
 export default function DashboardPage() {
   const { t, language } = useLanguage();
-  const { items, physical, operations: history } = useOperations();
+  const demo = useOperations();
+  const { snapshot, loading, loadError, refresh } = useApiSnapshot(loadReport);
   const [range, setRange] = useState("7");
   const [branch, setBranch] = useState("all");
   const [threshold, setThreshold] = useState(lowStockThreshold);
@@ -55,7 +60,16 @@ export default function DashboardPage() {
     writeStorage(prefsKey, JSON.stringify(next));
   }
 
-  const locations = listLocations().filter(loc => branch === "all" || String(loc.branchId) === branch);
+  const header = (
+    <OperationHeader title="Dashboard" description="Store performance, sales and inventory exceptions."
+      loading={loading} error={loadError} refresh={refresh} pending={false} />
+  );
+  if (!demoMode && (!snapshot || loadError)) return header;
+  const { items, physical, operations: history } = snapshot ?? demo;
+  const branches = snapshot?.branches ?? listBranches();
+  const activeBranch = branches.some(b => String(b.id) === branch) ? branch : "all";
+  const locations = (snapshot?.areas ?? listLocations()).filter(loc =>
+    activeBranch === "all" || String(loc.branchId) === activeBranch);
   const ids = new Set(locations.map(loc => loc.id));
   const since = new Date();
   since.setHours(0, 0, 0, 0);
@@ -80,12 +94,8 @@ export default function DashboardPage() {
         .reduce((sum, o) => sum + o.quantity, 0),
     }))
     .sort((a, b) => b.qty - a.qty);
-  const sales = operations.filter(op => op.kind === "out" && (op.receiptId === undefined ? /^CH-\d+$/.test(op.reason) : Boolean(op.receiptId)));
-  const receipts = new Set(sales.map(op => op.reason));
-  const revenue = sales.reduce(
-    (sum, op) => sum + BigInt(op.unitCents ?? 0) * BigInt(op.quantity), 0n,
-  );
-  const missingPrice = sales.some(op => op.unitCents === undefined);
+  const { sales, transactions, revenue } = saleTotals(operations);
+  const missingPrice = revenue === null;
   const ranked = items.map(item => ({
     item, qty: sales.filter(op => op.sku === item.sku).reduce((sum, op) => sum + op.quantity, 0),
   })).sort((a, b) => b.qty - a.qty);
@@ -98,13 +108,7 @@ export default function DashboardPage() {
   const peak = Math.max(1, ...days.map(day => day.units));
   return (
     <section className="dashboard-page dashboard-v2">
-      <div className="page-title">
-        <div>
-          <h2>{t("Dashboard")}</h2>
-          <p>{t("Store performance, sales and inventory exceptions.")}</p>
-        </div>
-        <span className="badge badge-info">{t("Demo Data")}</span>
-      </div>
+      {header}
       <div className="dash-panel dash-controls">
         <div className="dash-filters">
           <div className="dash-filter">
@@ -125,8 +129,8 @@ export default function DashboardPage() {
             <ChopsSelect
               id="dash-branch"
               ariaLabel={t("Branch")}
-              value={branch}
-              options={[{ value: "all", label: t("All branches") }, ...listBranches().map(b => ({ value: String(b.id), label: b.name }))]}
+              value={activeBranch}
+              options={[{ value: "all", label: t("All branches") }, ...branches.map(b => ({ value: String(b.id), label: b.name }))]}
               onChange={setBranch}
             />
           </div>
@@ -198,7 +202,7 @@ export default function DashboardPage() {
           <div className="stat-label">
             {t("Transactions")}
           </div>
-          <div className="stat-value">{receipts.size}</div>
+          <div className="stat-value">{transactions}</div>
         </article>}
         {visible.includes("Total units") && <article className="stat">
           <Package className="stat-icon" size={18} />
