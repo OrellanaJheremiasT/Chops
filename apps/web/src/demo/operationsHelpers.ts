@@ -3,7 +3,7 @@ import type { Item } from "./catalog";
 type SearchItem = Pick<Item, "sku" | "name" | "variant" | "category"> & { barcode?: string };
 export { demoItems } from "./catalog";
 /** Forma la etiqueta visible de un artículo demo. */
-export function itemLabel(item: Item) {
+export function itemLabel(item: Pick<Item, "name" | "variant" | "sku">) {
   return `${item.name} · ${item.variant} · ${item.sku}`;
 }
 /** Comprueba si el artículo coincide con el texto de búsqueda. */
