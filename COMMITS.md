@@ -1,6 +1,8 @@
 # CHOPS · Un commit por archivo
 
-[Ir a la integración actual de operaciones](#integración-de-operaciones-con-spring-boot)
+[Ir a los cambios pendientes de fase 1](#verificación-de-fase-1)
+
+[Integración previa de operaciones](#integración-de-operaciones-con-spring-boot)
 
 ### package-lock.json
 
@@ -605,3 +607,44 @@ git commit -m "docs: organiza los commits de la integración de inventario y rep
 - Un cierre conservó 16 unidades después de que el inventario bajara a 15. Los cierres de la API se guardan en memoria y se pierden al reiniciar Spring. Los de la demo siguen en el navegador.
 - Se verificaron ES/EN, ambos temas y anchos de 320, 375, 768 y 1440 píxeles. La versión de Pages bajo `/Chops/` funciona sin llamadas al servidor. En el servidor local se comprobó la carga y actualización de las seis pantallas de operaciones.
 - Los pagos con tarjeta siguen siendo simulados. No se estiman costos de merma sin costos unitarios en el catálogo. Queda pendiente la ejecución de CI tras subir la rama.
+
+## Verificación de fase 1
+
+Estos comandos corresponden únicamente a los cambios posteriores al [PR 74](https://github.com/OrellanaJheremiasT/Chops/pull/74). Ejecutarlos desde la raíz de `CHOPS-dev` en la rama `dev`, con el índice inicialmente vacío. Los bloques anteriores son históricos.
+
+### 1. locations.ts
+
+```powershell
+git add -- apps/web/src/demo/locations.ts
+git commit -m "fix(demo): conserva las etiquetas de ubicaciones inactivas en el historial"
+```
+
+### 2. DemoMovements.tsx
+
+```powershell
+git add -- apps/web/src/pages/DemoMovements.tsx
+git commit -m "fix(movements): identifica sucursales y variantes en las transferencias demo"
+```
+
+### 3. demo-catalogs.test.mjs
+
+```powershell
+git add -- apps/web/tests/demo-catalogs.test.mjs
+git commit -m "test(demo): distingue almacenes homónimos y descarta destinos inactivos"
+```
+
+### 4. p1-11.md
+
+```powershell
+git add -- docs/p1-11.md
+git commit -m "docs(qa): registra el cierre funcional de los cinco casos de fase 1"
+```
+
+### 5. COMMITS.md
+
+```powershell
+git add -- COMMITS.md
+git commit -m "docs: organiza los commits de trazabilidad y verificación de fase 1"
+```
+
+Los resultados y el recorrido reproducible se encuentran en [P1-11](docs/p1-11.md).
