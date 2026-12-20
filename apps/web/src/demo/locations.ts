@@ -264,6 +264,9 @@ export function updateBranch(id: number, input: BranchInput): Branch {
 
   const name = input.name.trim();
   assertBranchName(name, id);
+  if (!input.active && demoLocations.some(loc => loc.branchId === id && hasStockAt(loc.id))) {
+    throw new ApiError(409, "Cannot deactivate a branch with stock");
+  }
 
   const updated: Branch = {
     ...input,
