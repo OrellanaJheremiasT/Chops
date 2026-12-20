@@ -39,6 +39,27 @@
   cursor: not-allowed;
 }
 
+/* Las listas abiertas y las de búsqueda muestran el mismo estado de selección. */
+[role="listbox"] [role="option"]:is(:hover, :focus-visible) {
+  background: var(--option-hover);
+}
+
+[role="listbox"] [role="option"][aria-selected="true"] {
+  background: var(--primary);
+  color: white;
+  font-weight: 650;
+}
+
+[role="listbox"] [role="option"]:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+[role="listbox"] [role="option"][aria-selected="true"]:focus-visible {
+  outline-color: currentColor;
+  outline-offset: -4px;
+}
+
 .table-wrap {
   overflow-x: auto;
   border: 1px solid var(--border);

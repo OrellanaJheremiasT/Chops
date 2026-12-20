@@ -67,8 +67,11 @@
 }
 .chops-quick-panel button:hover,
 .chops-quick-panel button:focus-visible {
-  background: var(--primary-soft);
-  outline: none;
+  background: var(--option-hover);
+}
+.chops-quick-panel button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
 }
 @media (max-width: 520px) {
   .chops-quick-trigger {

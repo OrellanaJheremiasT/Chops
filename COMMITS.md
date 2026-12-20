@@ -1,6 +1,8 @@
 # CHOPS · Un commit por archivo
 
-[Ir a los cambios pendientes de fase 1](#verificación-de-fase-1)
+[Ir a los cambios de los desplegables](#desplegables-de-chops)
+
+[Verificación anterior de fase 1](#verificación-de-fase-1)
 
 [Integración previa de operaciones](#integración-de-operaciones-con-spring-boot)
 
@@ -648,3 +650,104 @@ git commit -m "docs: organiza los commits de trazabilidad y verificación de fas
 ```
 
 Los resultados y el recorrido reproducible se encuentran en [P1-11](docs/p1-11.md).
+
+## Desplegables de CHOPS
+
+Ejecuta estos bloques en orden desde la raíz de `CHOPS-dev` en la rama `dev`, con el índice vacío. Los bloques anteriores corresponden a cambios ya integrados hasta `d99db0c`.
+
+### 1. index.css
+
+```powershell
+git add -- apps/web/src/index.css
+git commit -m "style(theme): define el tono de los menús al pasar el puntero"
+```
+
+### 2. shared.css
+
+```powershell
+git add -- apps/web/src/styles/shared.css
+git commit -m "style(ui): resalta en azul las opciones seleccionadas y distingue el foco"
+```
+
+### 3. ChopsSelect.css
+
+```powershell
+git add -- apps/web/src/components/ChopsSelect.css
+git commit -m "style(select): conserva la marca de selección y evita el hover al deshabilitar"
+```
+
+### 4. ChopsSelect.tsx
+
+```powershell
+git add -- apps/web/src/components/ChopsSelect.tsx
+git commit -m "feat(select): admite desplegables deshabilitados"
+```
+
+### 5. products.css
+
+```powershell
+git add -- apps/web/src/styles/products.css
+git commit -m "style(products): ajusta el ancho del filtro de categoría en móvil y escritorio"
+```
+
+### 6. ProductsPage.tsx
+
+```powershell
+git add -- apps/web/src/pages/ProductsPage.tsx
+git commit -m "fix(products): usa el selector de CHOPS para filtrar por categoría"
+```
+
+### 7. checkout.css
+
+```powershell
+git add -- apps/web/src/styles/checkout.css
+git commit -m "style(checkout): alinea el desplegable de exhibición con el buscador"
+```
+
+### 8. CheckoutPage.tsx
+
+```powershell
+git add -- apps/web/src/pages/CheckoutPage.tsx
+git commit -m "fix(checkout): unifica el selector de exhibición y mantiene el bloqueo del carrito"
+```
+
+### 9. operations-shared.css
+
+```powershell
+git add -- apps/web/src/styles/operations-shared.css
+git commit -m "style(inventory): mantiene legibles los saldos de la opción seleccionada"
+```
+
+### 10. dashboard-enhancements.css
+
+```powershell
+git add -- apps/web/src/styles/dashboard-enhancements.css
+git commit -m "style(dashboard): distingue los indicadores elegidos en el desplegable"
+```
+
+### 11. ChopsDatePicker.css
+
+```powershell
+git add -- apps/web/src/components/ChopsDatePicker.css
+git commit -m "style(reports): aplica el color de interacción al calendario"
+```
+
+### 12. QuickActionsMenu.css
+
+```powershell
+git add -- apps/web/src/components/QuickActionsMenu.css
+git commit -m "style(menu): distingue el foco y el puntero en acciones rápidas"
+```
+
+### 13. COMMITS.md
+
+```powershell
+git add -- COMMITS.md
+git commit -m "docs: registra los cambios y las pruebas de los desplegables"
+```
+
+### Pruebas locales
+
+- Con Node 24 se completaron `npm ci`, `npm run lint`, `npm test` (26 pruebas) y `npm run build`. Con JDK 25 se completó `.\mvnw.cmd clean verify` (52 pruebas). Se usó una copia temporal para mantener disponibles los servidores locales.
+- En Edge se revisaron las nueve pantallas con API y Demo bajo `/Chops/`, en español e inglés, temas claro y oscuro y anchos de 320, 375, 1024 y 1440 px. Se comprobaron selección, puntero, teclado y retorno de foco. El menú de acciones rápidas no está montado en las rutas actuales.
+- Se verificaron la selección de categoría y el restablecimiento del catálogo. En Ventas se comprobó el cambio de exhibición, el bloqueo con el carrito ocupado y la reactivación al vaciarlo. Se simularon una categoría de 99 caracteres y la falta de exhibiciones activas. Las solicitudes a la API fueron de solo lectura.

@@ -13,6 +13,7 @@ import {
   updateProduct,
 } from "../api/products";
 import type { Product, ProductInput, ProductVariant } from "../api/products";
+import ChopsSelect from "../components/ChopsSelect";
 import { useAppDialog } from "../components/dialog/dialogContext";
 import { useToast } from "../components/toastContext";
 import { matchesCode } from "../demo/operationsHelpers";
@@ -466,13 +467,19 @@ export default function ProductsPage() {
       </div>
 
       <div className="products-toolbar">
-        <label className="products-category">
-          {t("Category")}
-          <select value={selectedCategory} onChange={e => setCategory(e.target.value)}>
-            <option value="">{spanish ? "Todas" : "All"}</option>
-            {categories.map(c => <option key={c} value={c}>{t(c)}</option>)}
-          </select>
-        </label>
+        <div className="products-category">
+          <label htmlFor="category-filter">{t("Category")}</label>
+          <ChopsSelect
+            id="category-filter"
+            ariaLabel={t("Category")}
+            value={selectedCategory}
+            options={[
+              { value: "", label: spanish ? "Todas" : "All" },
+              ...categories.map(value => ({ value, label: t(value) })),
+            ]}
+            onChange={setCategory}
+          />
+        </div>
         <div className="products-search">
           <Search size={17} aria-hidden="true" />
           <input

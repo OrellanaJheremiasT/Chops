@@ -236,8 +236,10 @@
   border: 1px solid var(--border);
 }
 
-.dash-options label:hover {
+.dash-options label:hover,
+.dash-options label:has(input:checked) {
   border-color: var(--primary-ink);
+  background: var(--option-hover);
 }
 
 .dash-options input {

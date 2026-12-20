@@ -53,9 +53,7 @@
   font-size: 12px;
 }
 
-#sale-location {
-  display: block;
-  width: 100%;
+.checkout-panel > .chops-select {
   margin: 6px 0 14px;
 }
 

@@ -29,7 +29,7 @@
     box-shadow 0.16s ease;
 }
 
-.chops-select__trigger:hover {
+.chops-select__trigger:enabled:hover {
   border-color: var(--primary-ink);
 }
 
@@ -91,16 +91,8 @@
   cursor: pointer;
 }
 
-.chops-select__option:hover,
-.chops-select__option:focus-visible {
-  background: var(--primary-soft);
-  color: var(--primary-ink);
-  outline: none;
-}
-
-.chops-select__option.is-selected {
-  color: var(--primary-ink);
-  font-weight: 650;
+.chops-select__option svg {
+  flex: none;
 }
 
 .chops-select--compact {
