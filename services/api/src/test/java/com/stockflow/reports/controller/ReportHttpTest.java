@@ -164,4 +164,23 @@ class ReportHttpTest {
                 .andExpect(jsonPath("$.operations").isEmpty())
                 .andExpect(jsonPath("$.stockSnapshot." + sku + ".warehouse").value(3));
     }
+
+    @Test
+    void cannotDeactivateStockedBranch() {
+        long branch = locations.findLocation(store).branchId();
+        var history = inventory.findMovements(sku, null);
+        var previous = locations.findBranch(branch);
+        var inactive = new BranchRequest(previous.name(), previous.address(), false);
+        var conflict = assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> inventory.updateBranch(branch, inactive));
+        assertEquals(409, conflict.getStatusCode().value());
+        assertEquals(previous, locations.findBranch(branch));
+        assertEquals(10, units(display));
+        assertEquals(10, units(store));
+        assertEquals(history, inventory.findMovements(sku, null));
+        for (long id : List.of(display, store)) {
+            inventory.register(new MovementRequest(MovementRequest.Kind.OUT, sku, id, null, 10, "Empty"));
+        }
+        assertFalse(inventory.updateBranch(branch, inactive).active());
+    }
 }
