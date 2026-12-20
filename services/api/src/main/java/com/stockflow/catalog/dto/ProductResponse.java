@@ -17,6 +17,11 @@ public record ProductResponse(
     /** Identifica la variante del catálogo mediante su SKU normalizado. */
     public record VariantResponse(
         String sku,
-        String name
-    ) {}
+        String name,
+        String barcode
+    ) {
+        public VariantResponse(String sku, String name) {
+            this(sku, name, "");
+        }
+    }
 }
