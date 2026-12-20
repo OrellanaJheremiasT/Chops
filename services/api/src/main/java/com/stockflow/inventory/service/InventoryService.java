@@ -21,6 +21,8 @@ import com.stockflow.catalog.dto.ProductRequest;
 import com.stockflow.catalog.dto.ProductResponse;
 import com.stockflow.catalog.service.ProductService;
 import com.stockflow.inventory.dto.BalanceResponse;
+import com.stockflow.inventory.dto.CountRequest;
+import com.stockflow.inventory.dto.CountResponse;
 import com.stockflow.inventory.dto.MovementRequest;
 import com.stockflow.inventory.dto.MovementResponse;
 import com.stockflow.inventory.model.StockKey;
@@ -48,6 +50,42 @@ public class InventoryService {
 
     /** Siguiente identificador del historial de movimientos. */
     private long nextMovementId = 1;
+    private final Deque<CountResponse> counts = new ArrayDeque<>();
+
+    public synchronized List<CountResponse> findCounts() {
+        return List.copyOf(counts);
+    }
+
+    /** La comparación y el ajuste comparten el bloqueo con las ventas y transferencias. */
+    public synchronized CountResponse count(CountRequest request) {
+        StockKey key = new StockKey(request.sku(), request.locationId());
+        requireSku(key.sku());
+        requireActive(key.locationId());
+        long previous = balances.getOrDefault(key, 0L);
+        long counted = request.counted();
+        if (counted < 0 || counted > MAX_STOCK) {
+            throw badRequest("Enter a valid physical count.");
+        }
+        if (previous != request.expected()) {
+            throw conflict("Stock changed. Review the count before saving.");
+        }
+        if (previous == counted) {
+            throw conflict("Physical count matches recorded stock. No adjustment needed.");
+        }
+
+        boolean increase = counted > previous;
+        String reason = "Unexplained inventory difference";
+        var movement = register(new MovementRequest(
+                increase ? MovementRequest.Kind.IN : MovementRequest.Kind.OUT, key.sku(),
+                increase ? null : key.locationId(), increase ? key.locationId() : null,
+                Math.abs(counted - previous), reason));
+        String note = request.note() == null ? "" : request.note().strip();
+        var result = new CountResponse(movement.id(), movement.createdAt(), key.sku(),
+                movement.fromLocationId(), movement.toLocationId(), previous, counted,
+                note.isEmpty() ? reason : reason + " — " + note);
+        counts.addFirst(result);
+        return result;
+    }
 
     /** Comparte catálogo y ubicaciones para validar los extremos de cada movimiento. */
     public InventoryService(
