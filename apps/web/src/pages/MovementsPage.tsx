@@ -12,6 +12,7 @@ import {
 import type { MovementKind } from "../api/inventory";
 import { listBranches, listLocations } from "../api/locations";
 import { listProducts } from "../api/products";
+import OperationHeader from "../components/OperationHeader";
 import ChopsSelect from "../components/ChopsSelect";
 import { useToast } from "../components/toastContext";
 import { useLanguage } from "../i18n/languageHook";
@@ -296,16 +297,8 @@ function ApiMovements() {
 
   return (
     <section className="ops-page">
-      <header className="ops-heading">
-        <h2>{t("Stock Movements")}</h2>
-        <span className="badge badge-info">{label("API Data", "Datos de la API")}</span>
-        <button type="button" className="btn btn-secondary"
-          onClick={refresh} disabled={loading || saving}>
-          {label("Refresh", "Actualizar")}
-        </button>
-      </header>
-
-      {loading && <p role="status">{t("Loading…")}</p>}
+      <OperationHeader title="Stock Movements" loading={loading}
+        pending={saving} refresh={refresh} />
       {loadError && (
         <p className="ops-error" role="alert">
           {label("Could not load inventory. Use Refresh.", "No se pudo cargar el inventario. Pulsa Actualizar.")}
