@@ -8,24 +8,6 @@
   color: var(--text);
 }
 
-.reports-heading {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.reports-heading h2 {
-  margin: 0 0 6px;
-  font-size: 21px;
-}
-
-.reports-heading p {
-  margin: 0;
-  font-size: 13px;
-  color: var(--text-muted);
-}
-
 .reports-panel {
   min-width: 0;
   padding: 20px;
@@ -249,14 +231,10 @@
     align-items: flex-start;
     flex-direction: column;
   }
-
-  .reports-heading {
-    flex-wrap: wrap;
-  }
 }
 
 @media print {
-  .sidebar, .app-header, .reports-download-grid, .reports-close-row, .reports-close button, .reports-filters, .reports-history {
+  .reports-page .ops-heading-actions, .sidebar, .app-header, .reports-download-grid, .reports-close-row, .reports-close button, .reports-filters, .reports-history {
     display: none !important;
   }
 
