@@ -171,12 +171,13 @@ function ApiMovements() {
   const variants = (snapshot?.products ?? []).flatMap((product) =>
     product.variants.map((variant) => ({
       value: variant.sku,
+      barcode: variant.barcode?.toLowerCase(),
       label: `${product.name} · ${variant.name} · ${variant.sku}`,
     })),
   );
 
   const query = productSearch.trim().toLowerCase();
-  const exactVariant = variants.find(item => item.value.toLowerCase() === query);
+  const exactVariant = variants.find(item => item.value.toLowerCase() === query || (query && item.barcode === query));
   const visibleVariants = exactVariant ? [exactVariant] : variants.filter((item) => item.label.toLowerCase().includes(query));
   const selectedSku = visibleVariants.some((item) => item.value === sku) ? sku : "";
 
@@ -339,8 +340,14 @@ function ApiMovements() {
                 ))}
               </div>
 
-              <label htmlFor="sm-search">{t("Search products")}</label>
+              <label htmlFor="sm-search">{t("Search product / SKU / barcode")}</label>
               <input id="sm-search" type="search" value={productSearch}
+                onKeyDown={event => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    if (exactVariant) setSku(exactVariant.value);
+                  }
+                }}
                 onChange={(event) => { setProductSearch(event.target.value); setSku(""); }} />
 
               <label htmlFor="sm-sku">SKU</label>
