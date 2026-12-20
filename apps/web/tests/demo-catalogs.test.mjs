@@ -79,6 +79,12 @@ test("Pages product and location clients keep demo writes within the local catal
       !(await products.listProducts()).some((p) => p.id === created.id),
     );
 
+    const [stocked] = await locations.listBranches();
+    await assert.rejects(locations.updateBranch(stocked.id, { ...stocked, active: false }), {
+      status: 409, message: "Cannot deactivate a branch with stock",
+    });
+    assert.deepEqual((await locations.listBranches())[0], stocked);
+
     const branch = await locations.createBranch({
       name: "Test branch",
       address: "Test",
