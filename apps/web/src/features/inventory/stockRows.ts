@@ -28,7 +28,7 @@ export function buildStockRows(
   visibleLocations: StorageLocation[],
   locationId: string,
 ): StockRow[] {
-  if (!snapshot || snapshot.locations.length === 0) {
+  if (!snapshot) {
     return [];
   }
 
