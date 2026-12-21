@@ -9,7 +9,7 @@ import {
 } from "react";
 
 import {
-  NavLink,
+  Link,
   Navigate,
   Route,
   Routes,
@@ -26,14 +26,14 @@ import {
   Moon,
   Sun,
   Globe,
-  TrendingDown,
+  Settings,
   FileBarChart2,
   Menu,
   X,
 } from "lucide-react";
 
 import ApiStatus from "./components/ApiStatus";
-import ChopsSelect from "./components/ChopsSelect";
+import { RefreshSlot } from "./components/refreshSlot";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { readStorage, writeStorage } from "./utils/safeStorage";
 import { ToastProvider } from "./components/ToastStack";
@@ -77,46 +77,13 @@ import "./App.css";
 import "./language-switcher.css";
 
 const sections = [
-  {
-    path: "/dashboard",
-    label: "Dashboard",
-    icon: LayoutDashboard,
-  },
-  {
-    path: "/products",
-    label: "Products",
-    icon: Package,
-  },
-  {
-    path: "/locations",
-    label: "Locations",
-    icon: MapPin,
-  },
-  {
-    path: "/inventory",
-    label: "Inventory",
-    icon: Boxes,
-  },
-  {
-    path: "/checkout",
-    label: "Sales",
-    icon: ShoppingCart,
-  },
-  {
-    path: "/stock-movements",
-    label: "Stock Movements",
-    icon: ArrowLeftRight,
-  },
-  {
-    path: "/losses",
-    label: "Losses & Shrinkage",
-    icon: TrendingDown,
-  },
-  {
-    path: "/reports",
-    label: "Reports & Analytics",
-    icon: FileBarChart2,
-  },
+  { path: "/dashboard", label: "Home", icon: LayoutDashboard },
+  { path: "/checkout", label: "Sales", icon: ShoppingCart },
+  { path: "/products", label: "Products", icon: Package },
+  { path: "/inventory", label: "Inventory", icon: Boxes },
+  { path: "/stock-movements", label: "Stock", icon: ArrowLeftRight },
+  { path: "/locations", label: "Locations", icon: MapPin },
+  { path: "/reports", label: "Reports", icon: FileBarChart2 },
 ];
 
 /** Coordina el menú, el tema y las rutas visibles. */
@@ -148,26 +115,35 @@ function AppContent() {
   }, [theme]);
 
   const location = useLocation();
+  const [refreshSlot, setRefreshSlot] = useState<HTMLDivElement | null>(null);
+  const settingsRef = useRef<HTMLDivElement>(null);
+  const route = location.pathname.toLowerCase().replace(/\/+$/, "");
+  const activeSection = ["/losses", "/inventory/count"].includes(route)
+    ? "/stock-movements"
+    : route;
 
-  const [openMenuPath, setOpenMenuPath] = useState<string | null>(null);
-  const menuOpen = openMenuPath === location.pathname;
-  /** Actualiza el estado de apertura del menú. */
-  const setMenuOpen = (value: boolean | ((open: boolean) => boolean)) => {
-    const next = typeof value === "function" ? value(menuOpen) : value;
-    setOpenMenuPath(next ? location.pathname : null);
-  };
+  useEffect(() => {
+    settingsRef.current?.hidePopover();
+    window.scrollTo(0, 0);
+  }, [location.pathname]);
 
+  const [menuOpen, setMenuOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const sidebarRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
-    if (!menuOpen) return;
-
-    /** Gestiona el cierre del control mediante el teclado. */
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setOpenMenuPath(null);
+    if (!menuOpen) {
+      // El botón vuelve a admitir foco cuando React retira inert del contenido.
+      if (sidebarRef.current?.contains(document.activeElement)) {
         menuButtonRef.current?.focus();
+      }
+      return;
+    }
+
+    const closeMenu = () => setMenuOpen(false);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !settingsRef.current?.matches(":popover-open")) {
+        closeMenu();
       }
     };
 
@@ -178,11 +154,12 @@ function AppContent() {
     /** Cierra el menú móvil cuando la pantalla pasa al diseño de escritorio. */
     const onChange = () => {
       if (mq.matches) {
-        setOpenMenuPath(null);
+        closeMenu();
       }
     };
 
     document.addEventListener("keydown", onKey);
+    window.addEventListener("popstate", closeMenu);
     mq.addEventListener("change", onChange);
 
     document.body.classList.add("nav-open");
@@ -196,6 +173,7 @@ function AppContent() {
         "keydown",
         onKey
       );
+      window.removeEventListener("popstate", closeMenu);
 
       mq.removeEventListener(
         "change",
@@ -213,6 +191,7 @@ function AppContent() {
       <a
         className="skip-link"
         href="#main-content"
+        inert={menuOpen}
       >
         {t("Skip to content")}
       </a>
@@ -233,10 +212,7 @@ function AppContent() {
             type="button"
             className="sidebar-close"
             aria-label={t("Close menu")}
-            onClick={() => {
-              setMenuOpen(false);
-              menuButtonRef.current?.focus();
-            }}
+            onClick={() => setMenuOpen(false)}
           >
             <X size={18} aria-hidden="true" />
           </button>
@@ -245,25 +221,49 @@ function AppContent() {
         <nav aria-label={t("Main navigation")}>
           {sections.map(
             ({ path, label, icon: Icon }) => (
-              <NavLink
+              <Link
                 key={path}
                 to={path}
-                className={({ isActive }) =>
-                  isActive
-                    ? "nav-link active"
-                    : "nav-link"
-                }
+                aria-current={path === activeSection ? "page" : undefined}
+                onClick={() => setMenuOpen(false)}
+                className={path === activeSection ? "nav-link active" : "nav-link"}
               >
                 <Icon
-                  size={16}
+                  size={19}
                   strokeWidth={1.8}
                   aria-hidden="true"
                 />
                 <span>{t(label)}</span>
-              </NavLink>
+              </Link>
             )
           )}
         </nav>
+
+        <button type="button" className="nav-link settings-trigger" popoverTarget="settings">
+          <Settings size={19} aria-hidden="true" />
+          {t("Settings")}
+        </button>
+        <div ref={settingsRef} popover="auto" id="settings" className="settings-panel"
+          role="group" aria-labelledby="settings-heading">
+          <h2 id="settings-heading">{t("Settings")}</h2>
+          <button type="button" onClick={() => setLanguage(language === "en" ? "es" : "en")}>
+            <Globe size={17} aria-hidden="true" />
+            {t("Language")}
+            <span>{language.toUpperCase()}</span>
+          </button>
+          <button
+            type="button"
+            aria-label={t(theme === "light" ? "Switch to dark mode" : "Switch to light mode")}
+            onClick={() => setTheme(theme === "light" ? "dark" : "light")}
+          >
+            {theme === "light" ? <Sun size={17} /> : <Moon size={17} />}
+            {t("Theme")}
+            <span>{t(theme === "light" ? "Light mode" : "Dark mode")}</span>
+          </button>
+          <hr />
+          <ApiStatus />
+          <div ref={setRefreshSlot} />
+        </div>
       </aside>
 
       <div
@@ -276,7 +276,7 @@ function AppContent() {
         aria-hidden="true"
       />
 
-      <div className="main-area">
+      <div className="main-area" inert={menuOpen}>
         <header className="app-header">
           <button
             ref={menuButtonRef}
@@ -285,9 +285,7 @@ function AppContent() {
             aria-label={t("Open menu")}
             aria-expanded={menuOpen}
             aria-controls="app-sidebar"
-            onClick={() =>
-              setMenuOpen((open) => !open)
-            }
+            onClick={() => setMenuOpen(true)}
           >
             <Menu
               size={18}
@@ -298,73 +296,6 @@ function AppContent() {
           <span className="header-brand">
             Chops
           </span>
-
-          <div className="header-controls">
-            <ApiStatus />
-
-            <div className="language-picker">
-              <Globe
-                size={16}
-                aria-hidden="true"
-              />
-
-              <span className="sr-only">
-                Language / Idioma
-              </span>
-
-              <ChopsSelect
-                ariaLabel="Language / Idioma"
-                value={language}
-                compact
-                options={[
-                  {
-                    value: "en",
-                    label: "EN",
-                  },
-                  {
-                    value: "es",
-                    label: "ES",
-                  },
-                ]}
-                onChange={(value) =>
-                  setLanguage(
-                    value as "en" | "es"
-                  )
-                }
-              />
-            </div>
-
-            <button
-              type="button"
-              className="theme-toggle"
-              aria-label={t(
-                theme === "light"
-                  ? "Switch to dark mode"
-                  : "Switch to light mode"
-              )}
-              onClick={() =>
-                setTheme((current) =>
-                  current === "light"
-                    ? "dark"
-                    : "light"
-                )
-              }
-            >
-              {theme === "light" ? (
-                <Moon size={16} />
-              ) : (
-                <Sun size={16} />
-              )}
-
-              <span>
-                {t(
-                  theme === "light"
-                    ? "Dark mode"
-                    : "Light mode"
-                )}
-              </span>
-            </button>
-          </div>
         </header>
 
         <main
@@ -378,7 +309,7 @@ function AppContent() {
             <Suspense
               fallback={<RouteFallback />}
             >
-              <div className="page-transition">
+              <RefreshSlot.Provider value={refreshSlot}>
                 <Routes>
                   <Route
                     path="/"
@@ -440,7 +371,7 @@ function AppContent() {
                     element={<NotFound />}
                   />
                 </Routes>
-              </div>
+              </RefreshSlot.Provider>
             </Suspense>
           </ErrorBoundary>
         </main>

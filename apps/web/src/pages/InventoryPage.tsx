@@ -1,3 +1,9 @@
+import Workspace from "../components/Workspace";
+import ViewTabs from "../components/ViewTabs";
+import Metric from "../components/Metric";
+import StockBadge from "../components/StockBadge";
+import { stockStatus, stockSummary } from "../features/inventory/stockSummary";
+import RefreshAction from "../components/RefreshAction";
 import { findItems } from "../demo/operationsHelpers";
 import { lowStockThreshold } from "../features/inventory/lowStock";
 import * as demoLocations from "../demo/locations";
@@ -5,9 +11,7 @@ import * as demoProducts from "../demo/products";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  Boxes,
   ClipboardCheck,
-  RefreshCcw,
   Search,
 } from "lucide-react";
 
@@ -165,33 +169,11 @@ export default function InventoryPage() {
   }
 
   // Search and stock-status filters.
-  const filtered = findItems(rows, search).filter(row => {
-    const units = quantity(row);
-
-    return (
-      (status === "all" ||
-        (status === "out" && units === 0) ||
-        (status === "low" &&
-          units > 0 &&
-          units <= threshold))
-    );
-  });
-
-  // Summary statistics.
-  const units = filtered.reduce(
-    (total, row) => total + quantity(row),
-    0,
+  const filtered = findItems(rows, search).filter(row =>
+    status === "all" || stockStatus(quantity(row), threshold) === status,
   );
 
-  const low = filtered.filter(
-    (row) =>
-      quantity(row) > 0 &&
-      quantity(row) <= threshold,
-  ).length;
-
-  const out = filtered.filter(
-    (row) => quantity(row) === 0,
-  ).length;
+  const { units, low, out } = stockSummary(filtered.map(quantity), threshold);
 
   const branchOptions = [
     {
@@ -249,8 +231,21 @@ export default function InventoryPage() {
 
   const colSpan = tab === "total" ? 8 : 6;
 
+  const panel = (
+    <>
+      <h3>{t("Summary")}</h3>
+      {!loading && !error && (
+        <>
+          <Metric label="Total units" value={units} />
+          <Metric label="Low-stock SKUs" value={low} tone={low ? "warning" : undefined} />
+          <Metric label="Out-of-stock SKUs" value={out} tone={out ? "danger" : undefined} />
+        </>
+      )}
+    </>
+  );
+
   return (
-    <section className="inventory-page">
+    <Workspace className="inventory-page" panel={panel}>
       {/* PAGE HEADER */}
       <div className="page-title">
         <div>
@@ -264,34 +259,7 @@ export default function InventoryPage() {
         </div>
 
         <div className="inv-title-actions">
-          <span className="badge badge-info">
-            {inventoryDemoMode
-              ? t("Demo Data")
-              : translate(
-                  "API Data",
-                  "Datos de la API",
-                )}
-          </span>
-
-          {!inventoryDemoMode && (
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={reload}
-              disabled={loading}
-            >
-              <RefreshCcw
-                size={16}
-                aria-hidden="true"
-              />
-
-              {translate(
-                "Refresh",
-                "Actualizar",
-              )}
-            </button>
-          )}
-
+          {!inventoryDemoMode && <RefreshAction refresh={reload} disabled={loading} />}
           <Link to="/inventory/count" className="btn btn-primary">
             <ClipboardCheck size={16} />
             {t("Physical Stock Count")}
@@ -299,33 +267,17 @@ export default function InventoryPage() {
         </div>
       </div>
 
-      {/* INVENTORY TABS */}
-      <div
+      <ViewTabs<Tab>
         className="inventory-tabs inv-tabs"
-        role="tablist"
-        aria-label={t("Inventory views")}
-      >
-        {(
-          [
-            ["total", "Total Stock"],
-            ["exhibition", "Exhibition"],
-            ["warehouse", "Warehouse"],
-          ] as const
-        ).map(([value, label]) => (
-          <button
-            key={value}
-            type="button"
-            role="tab"
-            aria-selected={tab === value}
-            onClick={() => setTab(value)}
-            className={`inventory-tab ${
-              tab === value ? "active" : ""
-            }`}
-          >
-            {t(label)}
-          </button>
-        ))}
-      </div>
+        label="Inventory views"
+        value={tab}
+        options={[
+          { value: "total", label: "Total Stock" },
+          { value: "exhibition", label: "Exhibition" },
+          { value: "warehouse", label: "Warehouse" },
+        ]}
+        onChange={setTab}
+      />
 
       {/* FILTERS */}
       <div className="inv-toolbar">
@@ -345,57 +297,33 @@ export default function InventoryPage() {
           />
         </div>
 
-          <>
-            <div className="inv-status-select">
-              <ChopsSelect
-                ariaLabel={t("Branch")}
-                value={branchId}
-                options={branchOptions}
-                onChange={(value) => {
-                  setBranchId(value);
-                  setLocationId("all");
-                }}
-              />
-            </div>
-
-            <div className="inv-status-select">
-              <ChopsSelect
-                ariaLabel={translate(
-                  "Storage location",
-                  "Ubicación de inventario",
-                )}
-                value={locationId}
-                options={locationOptions}
-                onChange={setLocationId}
-              />
-            </div>
-          </>
-
-        <div className="inv-status-select">
-          <ChopsSelect
-            ariaLabel={t(
-              "Filter by stock status",
-            )}
-            value={status}
-            onChange={(value) =>
-              setStatus(value as StockStatus)
-            }
-            options={[
-              {
-                value: "all",
-                label: t("All stock statuses"),
-              },
-              {
-                value: "low",
-                label: t("Low Stock"),
-              },
-              {
-                value: "out",
-                label: t("Out of Stock"),
-              },
-            ]}
-          />
-        </div>
+        <ChopsSelect
+          ariaLabel={t("Branch")}
+          value={branchId}
+          options={branchOptions}
+          onChange={value => {
+            setBranchId(value);
+            setLocationId("all");
+          }}
+        />
+        <ChopsSelect
+          ariaLabel={translate("Storage location", "Ubicación de inventario")}
+          value={locationId}
+          options={locationOptions}
+          onChange={setLocationId}
+        />
+        <ChopsSelect
+          ariaLabel={t("Filter by stock status")}
+          value={status}
+          onChange={value => {
+            if (value === "all" || value === "low" || value === "out") setStatus(value);
+          }}
+          options={[
+            { value: "all", label: t("All stock statuses") },
+            { value: "low", label: t("Low Stock") },
+            { value: "out", label: t("Out of Stock") },
+          ]}
+        />
       </div>
 
       {/* LOADING / ERROR / INVENTORY */}
@@ -440,44 +368,6 @@ export default function InventoryPage() {
         </div>
       ) : (
         <>
-          {/* SUMMARY */}
-          <div className="inventory-summary">
-            <article className="stat">
-              <Boxes
-                className="stat-icon"
-                size={18}
-              />
-
-              <div className="stat-label">
-                {t("Total units")}
-              </div>
-
-              <div className="stat-value">
-                {units}
-              </div>
-            </article>
-
-            <article className="stat">
-              <div className="stat-label">
-                {t("Low-stock SKUs")}
-              </div>
-
-              <div className="stat-value">
-                {low}
-              </div>
-            </article>
-
-            <article className="stat">
-              <div className="stat-label">
-                {t("Out-of-stock SKUs")}
-              </div>
-
-              <div className="stat-value">
-                {out}
-              </div>
-            </article>
-          </div>
-
           {/* EMPTY LOCATIONS MESSAGE */}
           {!inventoryDemoMode &&
             snapshot &&
@@ -494,7 +384,7 @@ export default function InventoryPage() {
             )}
 
           {/* INVENTORY TABLE */}
-          <div className="table-wrap">
+          <div className="table-wrap record-table">
             <table>
               <thead>
                 <tr>
@@ -519,56 +409,39 @@ export default function InventoryPage() {
                 {filtered.map((row) => {
                   const q = quantity(row);
 
-                  const badge =
-                    q === 0
-                      ? "badge-danger"
-                      : q <= threshold
-                        ? "badge-warning"
-                        : "badge-success";
-
                   return (
                     <tr key={row.sku}>
-                      <td>{row.name}</td>
+                      <td><strong>{row.name}</strong></td>
 
-                      <td>{row.variant}</td>
+                      <td data-label={t("Variant")}>{row.variant}</td>
 
-                      <td>
+                      <td data-label="SKU">
                         <code className="inventory-sku">
                           {row.sku}
                         </code>
                         {row.barcode && <div className="inventory-barcode">{row.barcode}</div>}
                       </td>
 
-                      <td>{t(row.category)}</td>
+                      <td data-label={t("Category")}>{t(row.category)}</td>
 
                       {tab === "total" && (
                         <>
-                          <td>
+                          <td data-label={t("Exhibition")}>
                             {row.exhibition}
                           </td>
 
-                          <td>
+                          <td data-label={t("Warehouse")}>
                             {row.warehouse}
                           </td>
                         </>
                       )}
 
-                      <td>
+                      <td data-label={t("Stock")}>
                         <strong>{q}</strong>
                       </td>
 
-                      <td>
-                        <span
-                          className={`badge ${badge}`}
-                        >
-                          {t(
-                            q === 0
-                              ? "Out of Stock"
-                              : q <= threshold
-                                ? "Low Stock"
-                                : "Available",
-                          )}
-                        </span>
+                      <td data-label={t("Status")}>
+                        <StockBadge quantity={q} threshold={threshold} />
                       </td>
                     </tr>
                   );
@@ -601,6 +474,6 @@ export default function InventoryPage() {
           </p>
         </>
       )}
-    </section>
+    </Workspace>
   );
 }

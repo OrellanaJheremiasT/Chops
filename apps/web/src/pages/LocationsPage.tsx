@@ -1,3 +1,8 @@
+import Workspace from "../components/Workspace";
+import ViewTabs from "../components/ViewTabs";
+import Metric from "../components/Metric";
+import RowActions from "../components/RowActions";
+import RefreshAction from "../components/RefreshAction";
 // Coordinate branch and location forms while keeping required-area checks consistent with the rules enforced by the selected data source.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
@@ -5,12 +10,9 @@ import type { FormEvent } from "react";
 import {
   Building2,
   MapPin,
-  Pencil,
   Plus,
-  RefreshCcw,
   Search,
   Store,
-  Trash2,
   Warehouse,
   X,
 } from "lucide-react";
@@ -461,77 +463,61 @@ export default function LocationsPage() {
     }
   }
 
+  const records = tab === "branches" ? branches : locations;
+  const active = records.filter(record => record.active).length;
+  const inactive = records.length - active;
+  const panel = (
+    <>
+      <h3>{t(tab === "branches" ? "Branches" : "Storage Locations")}</h3>
+      {!loading && !loadError && (
+        <>
+          <Metric label="Active" value={active} tone="success" />
+          <Metric label="Inactive" value={inactive} tone={inactive ? "warning" : undefined} />
+        </>
+      )}
+    </>
+  );
+
   return (
     <>
-      <section className="locations-page">
+      <Workspace className="locations-page" panel={panel}>
         <div className="page-title">
           <div>
             <h2>{t("Locations")}</h2>
             <p>{t("Manage branches and inventory storage locations.")}</p>
           </div>
 
-          <span className="badge badge-info">
-            {locationsDemoMode
-              ? t("Demo Data")
-              : spanish
-                ? "Datos API"
-                : "API Data"}
-          </span>
+          <RefreshAction refresh={reload} disabled={loading || working} retry={!!loadError} />
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={loading || working || Boolean(loadError)}
+            onClick={() => (tab === "branches" ? openBranch() : openLocation())}
+          >
+            <Plus size={17} />
+            {t(tab === "branches" ? "Add Branch" : "Add Location")}
+          </button>
         </div>
 
         <div className="location-summary">
-          <article className="stat">
-            <Store size={18} className="stat-icon" />
-            <div className="stat-label">{t("Branches")}</div>
-            <div className="stat-value">{branches.length}</div>
-          </article>
-
-          <article className="stat">
-            <Warehouse size={18} className="stat-icon" />
-            <div className="stat-label">{t("Storage Locations")}</div>
-            <div className="stat-value">{locations.length}</div>
-          </article>
+          <Metric label="Branches" value={branches.length} />
+          <Metric label="Storage Locations" value={locations.length} />
         </div>
 
-        <div
+        <ViewTabs<Tab>
           className="location-tabs"
-          role="tablist"
-          aria-label={t("Location views")}
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === "branches"}
-            className={
-              tab === "branches" ? "location-tab active" : "location-tab"
-            }
-            onClick={() => {
-              setTab("branches");
-              setSearch("");
-              setNotice("");
-            }}
-          >
-            <Building2 size={16} />
-            {t("Branches")}
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === "locations"}
-            className={
-              tab === "locations" ? "location-tab active" : "location-tab"
-            }
-            onClick={() => {
-              setTab("locations");
-              setSearch("");
-              setNotice("");
-            }}
-          >
-            <Warehouse size={16} />
-            {t("Storage Locations")}
-          </button>
-        </div>
+          label="Location views"
+          value={tab}
+          options={[
+            { value: "branches", label: "Branches", icon: Building2 },
+            { value: "locations", label: "Storage Locations", icon: Warehouse },
+          ]}
+          onChange={value => {
+            setTab(value);
+            setSearch("");
+            setNotice("");
+          }}
+        />
 
         <div className="products-toolbar">
           <div className="products-search">
@@ -548,28 +534,6 @@ export default function LocationsPage() {
               onChange={(event) => setSearch(event.target.value)}
             />
           </div>
-
-          <div className="location-toolbar-actions">
-            <button
-              type="button"
-              className="btn btn-secondary"
-              disabled={loading || working}
-              onClick={reload}
-            >
-              <RefreshCcw size={16} />
-              {spanish ? "Actualizar" : "Refresh"}
-            </button>
-
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={loading || working || Boolean(loadError)}
-              onClick={() => (tab === "branches" ? openBranch() : openLocation())}
-            >
-              <Plus size={17} />
-              {t(tab === "branches" ? "Add Branch" : "Add Location")}
-            </button>
-          </div>
         </div>
 
         {notice && (
@@ -585,7 +549,7 @@ export default function LocationsPage() {
         )}
 
         {tab === "branches" ? (
-          <div className="table-wrap">
+          <div className="table-wrap record-table">
             <table>
               <thead>
                 <tr>
@@ -620,9 +584,9 @@ export default function LocationsPage() {
                           <strong>{branch.name}</strong> <small>#{branch.id}</small>
                         </td>
 
-                        <td>{branch.address}</td>
+                        <td data-label={t("Address")}>{branch.address}</td>
 
-                        <td>
+                        <td data-label={t("Locations")}>
                           {
                             locations.filter(
                               (location) => location.branchId === branch.id,
@@ -630,7 +594,7 @@ export default function LocationsPage() {
                           }
                         </td>
 
-                        <td>
+                        <td data-label={t("Status")}>
                           <span
                             className={`badge ${
                               branch.active ? "badge-success" : "badge-warning"
@@ -641,27 +605,12 @@ export default function LocationsPage() {
                         </td>
 
                         <td>
-                          <div className="location-actions">
-                            <button
-                              type="button"
-                              className="btn btn-secondary"
-                              disabled={working}
-                              onClick={() => openBranch(branch)}
-                            >
-                              <Pencil size={15} />
-                              {t("Edit")}
-                            </button>
-
-                            <button
-                              type="button"
-                              className="btn btn-danger"
-                              disabled={working}
-                              onClick={() => confirmBranchDelete(branch)}
-                            >
-                              <Trash2 size={15} />
-                              {t("Delete")}
-                            </button>
-                          </div>
+                          <RowActions
+                            name={branch.name}
+                            disabled={working}
+                            onEdit={() => openBranch(branch)}
+                            onDelete={() => confirmBranchDelete(branch)}
+                          />
                         </td>
                       </tr>
                     ))}
@@ -679,7 +628,7 @@ export default function LocationsPage() {
             </table>
           </div>
         ) : (
-          <div className="table-wrap">
+          <div className="table-wrap record-table">
             <table>
               <thead>
                 <tr>
@@ -715,7 +664,7 @@ export default function LocationsPage() {
                           <strong>{location.name}</strong>
                         </td>
 
-                        <td>
+                        <td data-label={t("Type")}>
                           <span className="location-type">
                             {location.type === "exhibition" ? (
                               <Store size={15} />
@@ -731,15 +680,15 @@ export default function LocationsPage() {
                           </span>
                         </td>
 
-                        <td>
+                        <td data-label={t("Branch")}>
                           {branches.find(
                             (branch) => branch.id === location.branchId,
                           )?.name ?? t("Central / Independent")}
                         </td>
 
-                        <td>{location.description || "—"}</td>
+                        <td data-label={t("Description")}>{location.description || "—"}</td>
 
-                        <td>
+                        <td data-label={t("Status")}>
                           <span
                             className={`badge ${
                               location.active
@@ -752,27 +701,12 @@ export default function LocationsPage() {
                         </td>
 
                         <td>
-                          <div className="location-actions">
-                            <button
-                              type="button"
-                              className="btn btn-secondary"
-                              disabled={working}
-                              onClick={() => openLocation(location)}
-                            >
-                              <Pencil size={15} />
-                              {t("Edit")}
-                            </button>
-
-                            <button
-                              type="button"
-                              className="btn btn-danger"
-                              disabled={working}
-                              onClick={() => confirmLocationDelete(location)}
-                            >
-                              <Trash2 size={15} />
-                              {t("Delete")}
-                            </button>
-                          </div>
+                          <RowActions
+                            name={location.name}
+                            disabled={working}
+                            onEdit={() => openLocation(location)}
+                            onDelete={() => confirmLocationDelete(location)}
+                          />
                         </td>
                       </tr>
                     ))}
@@ -1108,7 +1042,7 @@ export default function LocationsPage() {
             </>}
           </dialog>
         )}
-      </section>
+      </Workspace>
     </>
   );
 }

@@ -10,14 +10,20 @@
 .page-title {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 16px;
+}
+
+.page-title > div:first-child {
+  flex: 1 1 250px;
 }
 
 .page-title h2,
 .section-placeholder h2 {
   margin: 0;
-  font-size: 20px;
+  font-size: 22px;
+  letter-spacing: -0.025em;
   line-height: 1.25;
 }
 
@@ -28,22 +34,16 @@
   font-size: 13px;
 }
 
-.stat-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-
 .stat {
-  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
   min-width: 0;
-  min-height: 106px;
-  overflow: hidden;
+  overflow-wrap: anywhere;
   padding: 16px;
-  border-radius: 8px;
+  border-radius: 11px;
   border: 1px solid var(--border);
   background: var(--surface);
-  box-shadow: var(--shadow);
 }
 
 .stat-label {
@@ -53,57 +53,33 @@
 }
 
 .stat-value {
-  margin-top: 10px;
+  margin-top: 7px;
   font-size: 23px;
   font-weight: 750;
   line-height: 1.2;
   font-variant-numeric: tabular-nums;
 }
 
-.stat-icon {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--primary-ink);
+.stat.is-warning {
+  background: var(--warning-soft);
+  border-color: color-mix(in srgb, var(--warning) 50%, var(--border));
 }
 
-.stat.is-ok .stat-icon {
-  color: var(--success-ink);
-}
-
-.stat.is-warning .stat-icon {
+.stat.is-warning .stat-value {
   color: var(--warning-ink);
 }
 
-.recent-products,
-.card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 16px;
-  box-shadow: var(--shadow);
+.stat.is-danger {
+  background: var(--danger-soft);
+  border-color: color-mix(in srgb, var(--danger) 55%, var(--border));
 }
 
-.recent-products h3 {
-  margin: 0 0 8px;
-  font-size: 14px;
+.stat.is-danger .stat-value {
+  color: var(--danger-ink);
 }
 
-.recent-product {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  padding: 13px 0;
-  border-bottom: 1px solid var(--border);
-  font-size: 13px;
-}
-
-.recent-product:last-child {
-  border-bottom: 0;
+.stat.is-success .stat-value {
+  color: var(--success-ink);
 }
 
 .badge {

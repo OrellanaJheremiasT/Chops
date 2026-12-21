@@ -1,3 +1,4 @@
+import Workspace from "../components/Workspace";
 import { useSubmission } from "../components/useSubmission";
 import { findItems } from "../demo/operationsHelpers";
 import { demoMode } from "../api/client";
@@ -5,7 +6,7 @@ import { createSale, listSales, operationError } from "../api/operations";
 import ChopsSelect from "../components/ChopsSelect";
 import OperationHeader from "../components/OperationHeader";
 import { useStockOperations } from "../features/inventory/useStockOperations";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Banknote,
   CheckCircle2,
@@ -93,6 +94,11 @@ export default function CheckoutPage() {
     id: `#${sale.id}`, method: sale.method, items: sale.lines, totalCents: Math.round(sale.total * 100),
   }));
   const [lastReceipt, setLastReceipt] = useState<SaleReceipt | null>(null);
+  const receiptHeading = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    if (lastReceipt) receiptHeading.current?.focus();
+  }, [lastReceipt]);
 
   const matches = new Set(findItems(items, search).map(item => item.sku));
   const filteredCatalog = catalog.filter(product => matches.has(product.sku));
@@ -282,270 +288,265 @@ export default function CheckoutPage() {
 
   const header = (
     <OperationHeader title="Sales" description="Create a sale using exhibition stock."
-      loading={stock.loading} error={stock.loadError} refresh={stock.refresh} pending={pending} />
-  );
-  if (!stock.ready) return header;
-
-  return (
-    <section className="checkout-page" inert={pending} aria-busy={pending}>
-      {header}
-
-      {cart.length !== cartProducts.length && (
-        <p className="product-form-error" role="alert">{t("The product or location is unavailable.")}</p>
-      )}
-      <div className="checkout-workspace" inert={stock.loading || stock.failed}>
-        <section className="checkout-panel">
-          <div className="checkout-panel-heading">
-            <div>
-              <h3>{t("Product Catalog")}</h3>
-            </div>
-          </div>
-
-          <label htmlFor="sale-location">{t("Exhibition")}</label>
+      loading={stock.loading} error={stock.loadError} refresh={stock.refresh} pending={pending}>
+      {stock.ready && (
+        <div className="checkout-location">
           <ChopsSelect
             id="sale-location"
             ariaLabel={t("Exhibition")}
             value={locationId}
-            disabled={cart.length > 0 || !exhibitions.length}
+            disabled={pending || stock.loading || stock.failed || cart.length > 0 || !exhibitions.length}
             options={locationId
               ? stock.options.filter(opt => exhibitions.some(loc => String(loc.id) === opt.value))
               : [{ value: "", label: t("Exhibition unavailable") }]}
             onChange={setSelection}
           />
-          <div className="products-search checkout-search">
-            <Search size={17} aria-hidden="true" />
+        </div>
+      )}
+    </OperationHeader>
+  );
+  if (!stock.ready) return header;
+
+  const cartPanel = (
+    <section id="sale-cart" className="checkout-cart-panel" tabIndex={-1}
+      inert={pending || stock.loading || stock.failed} aria-busy={pending}>
+      <a className="checkout-jump" href="#sale-products">{t("Back to products")}</a>
+      <div className="checkout-panel-heading">
+        <div>
+          <h3>
+            <ShoppingCart size={18} />
+            {t("Current Sale")}
+          </h3>
+
+          <p>
+            {totalQuantity} {t(totalQuantity === 1 ? "unit" : "units")}
+          </p>
+        </div>
+
+        <button
+          type="button"
+          className="checkout-clear"
+          onClick={clearCart}
+          disabled={cart.length === 0}
+        >
+          <Trash2 size={14} />
+          {t("Clear Cart")}
+        </button>
+      </div>
+
+      <div className="checkout-cart-items">
+        {cartProducts.length === 0 ? (
+          <div className="checkout-empty">
+            <p>{t("Your cart is empty.")}</p>
+          </div>
+        ) : (
+          cartProducts.map((item) => (
+            <article className="checkout-cart-item" key={item.sku}>
+              <div className="checkout-cart-item-main">
+                <div>
+                  <strong>{item.name}</strong>
+                  <span>{item.variant}</span>
+                  <code>{item.sku}</code>
+                </div>
+
+                <button
+                  type="button"
+                  className="checkout-icon-button"
+                  aria-label={`${t("Remove")} ${item.name}`}
+                  onClick={() => removeFromCart(item.sku)}
+                >
+                  <Trash2 size={15} />
+                </button>
+              </div>
+
+              <div className="checkout-cart-item-bottom">
+                <div className="checkout-quantity">
+                  <button
+                    type="button"
+                    aria-label={t("Decrease quantity")}
+                    onClick={() => changeQuantity(item.sku, -1)}
+                  >
+                    <Minus size={14} />
+                  </button>
+
+                  <span>{item.quantity}</span>
+
+                  <button
+                    type="button"
+                    aria-label={t("Increase quantity")}
+                    disabled={item.quantity >= item.exhibitionStock}
+                    onClick={() => changeQuantity(item.sku, 1)}
+                  >
+                    <Plus size={14} />
+                  </button>
+                </div>
+
+                <strong>
+                  {formatMoney(item.priceCents * item.quantity)}
+                </strong>
+              </div>
+            </article>
+          ))
+        )}
+      </div>
+
+      <form className="checkout-payment" onSubmit={submit}>
+        <div className="checkout-total">
+          <span>{t("Total")}</span>
+          <strong>{formatMoney(totalCents)}</strong>
+        </div>
+
+        <div className="checkout-payment-methods" role="group" aria-label={t("Payment Method")}>
+          <button
+            type="button"
+            aria-pressed={paymentMethod === "cash"}
+            className={
+              paymentMethod === "cash"
+                ? "checkout-method active"
+                : "checkout-method"
+            }
+            onClick={() => {
+              setPaymentMethod("cash");
+              setError("");
+            }}
+          >
+            <Banknote size={17} />
+            {t("Cash")}
+          </button>
+
+          <button
+            type="button"
+            aria-pressed={paymentMethod === "card"}
+            className={
+              paymentMethod === "card"
+                ? "checkout-method active"
+                : "checkout-method"
+            }
+            onClick={() => {
+              setPaymentMethod("card");
+              setError("");
+            }}
+          >
+            <CreditCard size={17} />
+            {t("Card")}
+          </button>
+        </div>
+
+        {paymentMethod === "cash" && (
+          <div className="checkout-cash-field">
+            <label htmlFor="checkout-cash">
+              {t("Amount Received (S/)")}
+            </label>
 
             <input
-              type="search"
-              aria-label={t("Search products")}
-              placeholder={t("Search by product, SKU or barcode...")}
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
+              id="checkout-cash"
+              type="number"
+              min="0"
+              step="0.01"
+              placeholder="0.00"
+              value={cashReceived}
+              onChange={(event) => setCashReceived(event.target.value)}
             />
+
+            <div className="checkout-change">
+              <span>{t("Change")}</span>
+              <strong>{formatMoney(changeCents)}</strong>
+            </div>
           </div>
+        )}
 
-          <div className="checkout-catalog">
-            {filteredCatalog.map((product) => {
-              const selected = cartQuantity(product.sku);
+        {paymentMethod === "card" && (
+          <p className="checkout-demo-warning">
+            {t("Card payments are simulated. No charge will be made.")}
+          </p>
+        )}
 
-              const available = product.exhibitionStock - selected;
+        {error && (
+          <p className="product-form-error" role="alert">
+            {t(error)}
+          </p>
+        )}
 
-              return (
-                <article className="checkout-product" key={product.sku}>
-                  <div className="checkout-product-info">
-                    <strong>{product.name}</strong>
+        <button
+          type="submit"
+          className="btn btn-primary checkout-confirm"
+          disabled={!locationId || !cart.length || cart.length !== cartProducts.length || stock.loading || stock.failed}
+        >
+          <CheckCircle2 size={18} />
+          {t("Complete Sale")}
+        </button>
+      </form>
+    </section>
+  );
 
-                    <span>{product.variant}</span>
+  return (
+    <Workspace className="checkout-page" panel={cartPanel}>
+      {header}
+      {cart.length !== cartProducts.length && (
+        <p className="product-form-error" role="alert">{t("The product or location is unavailable.")}</p>
+      )}
+      <section id="sale-products" tabIndex={-1} aria-label={t("Product Catalog")}
+        inert={pending || stock.loading || stock.failed} aria-busy={pending}>
+        <div className="products-search checkout-search">
+          <Search size={17} aria-hidden="true" />
 
-                    <code>{product.sku}</code>
+          <input
+            type="search"
+            aria-label={t("Search products")}
+            placeholder={t("Search by product, SKU or barcode...")}
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+        </div>
 
-                    <span
-                      className={
-                        product.exhibitionStock === 0
-                          ? "checkout-stock checkout-stock-out"
-                          : "checkout-stock"
-                      }
-                    >
-                      {t("Exhibition Stock")}: {product.exhibitionStock}
+        <div className="checkout-catalog">
+          {filteredCatalog.map((product) => {
+            const selected = cartQuantity(product.sku);
+
+            const available = product.exhibitionStock - selected;
+
+            return (
+              <article className="checkout-product" key={product.sku}>
+                <div className="checkout-product-info">
+                  <strong>{product.name}</strong>
+
+                  <span>
+                    {product.variant} ·{" "}
+                    <span className={product.exhibitionStock === 0 ? "checkout-stock-out" : undefined}>
+                      {t("Stock")} {product.exhibitionStock}
                     </span>
-                  </div>
-
-                  <div className="checkout-product-action">
-                    <strong>{formatMoney(product.priceCents)}</strong>
-
-                    <button
-                      type="button"
-                      className="btn btn-primary"
-                      disabled={available <= 0}
-                      onClick={() => addToCart(product)}
-                      aria-label={`${t("Add to Cart")}: ${product.name} ${product.variant}`}
-                    >
-                      <Plus size={15} />
-                      {t("Add")}
-                    </button>
-                  </div>
-                </article>
-              );
-            })}
-
-            {filteredCatalog.length === 0 && (
-              <p className="checkout-empty">{t("No products found.")}</p>
-            )}
-          </div>
-        </section>
-
-        <section className="checkout-panel checkout-cart-panel">
-          <div className="checkout-panel-heading">
-            <div>
-              <h3>
-                <ShoppingCart size={18} />
-                {t("Current Sale")}
-              </h3>
-
-              <p>
-                {totalQuantity} {t("Units")}
-              </p>
-            </div>
-
-            <button
-              type="button"
-              className="checkout-clear"
-              onClick={clearCart}
-              disabled={cart.length === 0}
-            >
-              <Trash2 size={14} />
-              {t("Clear Cart")}
-            </button>
-          </div>
-
-          <div className="checkout-cart-items">
-            {cartProducts.length === 0 ? (
-              <div className="checkout-empty">
-                <ShoppingCart size={30} />
-                <p>{t("Your cart is empty.")}</p>
-                <span>{t("Select products to start a sale.")}</span>
-              </div>
-            ) : (
-              cartProducts.map((item) => (
-                <article className="checkout-cart-item" key={item.sku}>
-                  <div className="checkout-cart-item-main">
-                    <div>
-                      <strong>{item.name}</strong>
-                      <span>{item.variant}</span>
-                      <code>{item.sku}</code>
-                    </div>
-
-                    <button
-                      type="button"
-                      className="checkout-icon-button"
-                      aria-label={`${t("Remove")} ${item.name}`}
-                      onClick={() => removeFromCart(item.sku)}
-                    >
-                      <Trash2 size={15} />
-                    </button>
-                  </div>
-
-                  <div className="checkout-cart-item-bottom">
-                    <div className="checkout-quantity">
-                      <button
-                        type="button"
-                        aria-label={t("Decrease quantity")}
-                        onClick={() => changeQuantity(item.sku, -1)}
-                      >
-                        <Minus size={14} />
-                      </button>
-
-                      <span>{item.quantity}</span>
-
-                      <button
-                        type="button"
-                        aria-label={t("Increase quantity")}
-                        disabled={item.quantity >= item.exhibitionStock}
-                        onClick={() => changeQuantity(item.sku, 1)}
-                      >
-                        <Plus size={14} />
-                      </button>
-                    </div>
-
-                    <strong>
-                      {formatMoney(item.priceCents * item.quantity)}
-                    </strong>
-                  </div>
-                </article>
-              ))
-            )}
-          </div>
-
-          <form className="checkout-payment" onSubmit={submit}>
-            <div className="checkout-total">
-              <span>{t("Total")}</span>
-              <strong>{formatMoney(totalCents)}</strong>
-            </div>
-
-            <label className="checkout-label">{t("Payment Method")}</label>
-
-            <div className="checkout-payment-methods">
-              <button
-                type="button"
-                aria-pressed={paymentMethod === "cash"}
-                className={
-                  paymentMethod === "cash"
-                    ? "checkout-method active"
-                    : "checkout-method"
-                }
-                onClick={() => {
-                  setPaymentMethod("cash");
-                  setError("");
-                }}
-              >
-                <Banknote size={17} />
-                {t("Cash")}
-              </button>
-
-              <button
-                type="button"
-                aria-pressed={paymentMethod === "card"}
-                className={
-                  paymentMethod === "card"
-                    ? "checkout-method active"
-                    : "checkout-method"
-                }
-                onClick={() => {
-                  setPaymentMethod("card");
-                  setError("");
-                }}
-              >
-                <CreditCard size={17} />
-                {t("Card")}
-              </button>
-            </div>
-
-            {paymentMethod === "cash" && (
-              <div className="checkout-cash-field">
-                <label htmlFor="checkout-cash">
-                  {t("Amount Received (S/)")}
-                </label>
-
-                <input
-                  id="checkout-cash"
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  placeholder="0.00"
-                  value={cashReceived}
-                  onChange={(event) => setCashReceived(event.target.value)}
-                />
-
-                <div className="checkout-change">
-                  <span>{t("Change")}</span>
-                  <strong>{formatMoney(changeCents)}</strong>
+                  </span>
+                  <code>{product.sku}</code>
                 </div>
-              </div>
-            )}
 
-            {paymentMethod === "card" && (
-              <p className="checkout-demo-warning">
-                {t("Card payments are simulated. No charge will be made.")}
-              </p>
-            )}
+                <div className="checkout-product-action">
+                  <strong>{formatMoney(product.priceCents)}</strong>
 
-            {error && (
-              <p className="product-form-error" role="alert">
-                {t(error)}
-              </p>
-            )}
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={available <= 0}
+                    onClick={() => addToCart(product)}
+                    aria-label={`${t("Add to Cart")}: ${product.name} ${product.variant}`}
+                  >
+                    <Plus size={15} />
+                    {t("Add")}
+                  </button>
+                </div>
+              </article>
+            );
+          })}
 
-            <button
-              type="submit"
-              className="btn btn-primary checkout-confirm"
-              disabled={!locationId || !cart.length || cart.length !== cartProducts.length || stock.loading || stock.failed}
-            >
-              <CheckCircle2 size={18} />
-              {t("Complete Sale")}
-            </button>
-          </form>
-        </section>
-      </div>
+          {filteredCatalog.length === 0 && (
+            <p className="checkout-empty">{t("No products found.")}</p>
+          )}
+        </div>
+        {cart.length > 0 && (
+          <a className="btn btn-primary checkout-jump" href="#sale-cart">
+            <ShoppingCart size={16} />{t("View cart")} ({totalQuantity}) · {formatMoney(totalCents)}
+          </a>
+        )}
+      </section>
 
       {lastReceipt && (
         <section
@@ -554,7 +555,7 @@ export default function CheckoutPage() {
         >
           <div className="checkout-panel-heading">
             <div>
-              <h3 id="checkout-receipt-title">
+              <h3 id="checkout-receipt-title" ref={receiptHeading} tabIndex={-1}>
                 <ReceiptText size={18} />
                 {t("Sale Receipt")}
               </h3>
@@ -629,11 +630,11 @@ export default function CheckoutPage() {
                 {sales.slice(0, 5).map((sale) => (
                   <tr key={sale.id}>
                     <td>{sale.id}</td>
-                    <td>{t(sale.method === "cash" ? "Cash" : "Card")}</td>
-                    <td>
+                    <td data-label={t("Payment Method")}>{t(sale.method === "cash" ? "Cash" : "Card")}</td>
+                    <td data-label={t("Units")}>
                       {sale.items.reduce((sum, item) => sum + item.quantity, 0)}
                     </td>
-                    <td>{formatMoney(sale.totalCents)}</td>
+                    <td data-label={t("Total")}>{formatMoney(sale.totalCents)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -647,6 +648,6 @@ export default function CheckoutPage() {
           ? "Demo sales update stock in this browser. Recent receipts are shown during this visit."
           : "Sales update exhibition stock in the API.")}
       </p>
-    </section>
+    </Workspace>
   );
 }

@@ -1,7 +1,13 @@
+import Workspace from "../components/Workspace";
+import Metric from "../components/Metric";
+import StockBadge from "../components/StockBadge";
+import RowActions from "../components/RowActions";
+import RefreshAction from "../components/RefreshAction";
+import { stockSummary } from "../features/inventory/stockSummary";
 import { lowStockThreshold } from "../features/inventory/lowStock";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
-import { Pencil, Plus, RefreshCcw, Search, Trash2, X } from "lucide-react";
+import { Plus, Search, X } from "lucide-react";
 
 import { ApiError } from "../api/client";
 import { inventoryDemoMode, listBalances } from "../api/inventory";
@@ -216,21 +222,14 @@ export default function ProductsPage() {
       ),
   );
 
-  /** Suma las unidades de las variantes usando la fuente activa de inventario. */
-  function totalStock(variants: ProductVariant[]): number {
-    const skus = new Set(variants.map((variant) => variant.sku));
-    let total = 0;
+  function skuStock(sku: string) {
+    if (!inventoryDemoMode) return stockBySku[sku] ?? 0;
+    const stock = balances[sku];
+    return (stock?.exhibition ?? 0) + (stock?.warehouse ?? 0);
+  }
 
-    for (const sku of skus) {
-      if (inventoryDemoMode) {
-        const stock = balances[sku];
-        total += (stock?.exhibition ?? 0) + (stock?.warehouse ?? 0);
-      } else {
-        total += stockBySku[sku] ?? 0;
-      }
-    }
-
-    return total;
+  function visibleVariants(product: Product) {
+    return product.variants.filter(variant => !exact.length || matchesCode(variant, code));
   }
 
   /** Mantiene la identidad del SKU mientras tenga existencias o historial. */
@@ -450,20 +449,46 @@ export default function ProductsPage() {
     }
   }
 
+  const { low, out } = stockSummary(
+    filteredProducts.flatMap(product => visibleVariants(product).map(variant => skuStock(variant.sku))),
+    threshold,
+  );
+  const stockDescription = stockError
+    ? t("Could not retrieve stock balances")
+    : stockLoading ? t("Loading…") : t("Total stock across all locations");
+  const panel = (
+    <>
+      <h3>{t("Alerts")}</h3>
+      {!loading && !stockLoading && loadError === null && !stockError && (
+        <>
+          <Metric label="Low-stock SKUs" value={low} tone={low ? "warning" : undefined} />
+          <Metric label="Out-of-stock SKUs" value={out} tone={out ? "danger" : undefined} />
+        </>
+      )}
+    </>
+  );
+
   return (
-    <section className="products-page">
+    <Workspace className="products-page" panel={panel}>
       <div className="page-title">
         <div>
           <h2>{t("Products")}</h2>
           <p>{t("Manage your product catalog and SKU variants.")}</p>
         </div>
-        <span className="badge badge-info">
-          {productsDemoMode
-            ? t("Demo Data")
-            : spanish
-              ? "API conectada"
-              : "API data"}
-        </span>
+        <RefreshAction refresh={reloadProducts} disabled={loading || working} retry={loadError !== null || stockError} />
+        <button
+          type="button"
+          className="btn btn-primary"
+          ref={addRef}
+          onClick={(event) => {
+            openerRef.current = event.currentTarget;
+            openCreate();
+          }}
+          disabled={loading || loadError !== null || working}
+        >
+          <Plus size={17} />
+          {t("Add Product")}
+        </button>
       </div>
 
       <div className="products-toolbar">
@@ -491,30 +516,6 @@ export default function ProductsPage() {
             onChange={(event) => setSearch(event.target.value)}
           />
         </div>
-
-        <button
-          type="button"
-          className="btn btn-secondary"
-          onClick={reloadProducts}
-          disabled={loading || working}
-        >
-          <RefreshCcw size={16} />
-          {spanish ? "Actualizar" : "Refresh"}
-        </button>
-
-        <button
-          type="button"
-          className="btn btn-primary"
-          ref={addRef}
-          onClick={(event) => {
-            openerRef.current = event.currentTarget;
-            openCreate();
-          }}
-          disabled={loading || loadError !== null || working}
-        >
-          <Plus size={17} />
-          {t("Add Product")}
-        </button>
       </div>
 
       {loadError !== null && (
@@ -531,7 +532,7 @@ export default function ProductsPage() {
         </p>
       )}
 
-      <div className="table-wrap">
+      <div className="table-wrap record-table">
         <table>
           <thead>
             <tr>
@@ -556,84 +557,49 @@ export default function ProductsPage() {
             {!loading &&
               loadError === null &&
               filteredProducts.map((product) => {
-                const variants = product.variants.filter(v => !exact.length || matchesCode(v, code));
-                const units = totalStock(variants);
-                const availability = units === 0 ? "Out of Stock" : units <= threshold ? "Low Stock" : "In Stock";
+                const variants = visibleVariants(product);
+                const units = variants.reduce((sum, variant) => sum + skuStock(variant.sku), 0);
                 return (
-                <tr key={product.id}>
-                  <td>
-                    <strong>{product.name}</strong>
-                  </td>
-                  <td>{product.category}</td>
-                  <td>
-                    <div className="product-variants">
-                      {variants.map((variant) => (
-                        <span key={variant.sku}>
-                          {variant.name}: <code>{variant.sku}</code>
-                          {variant.barcode && (
-                            <>
-                              {" "}
-                              · <code>{variant.barcode}</code>
-                            </>
-                          )}
-                        </span>
-                      ))}
-                    </div>
-                  </td>
-                  <td>S/ {product.price.toFixed(2)}</td>
-                  <td>
-                    <span
-                      className="badge badge-info"
-                      title={
-                        stockError
-                          ? spanish
-                            ? "No se pudieron consultar las existencias"
-                            : "Could not retrieve stock balances"
-                          : stockLoading
-                            ? t("Loading…")
-                            : spanish
-                              ? "Existencias totales en todas las ubicaciones"
-                              : "Total stock across all locations"
-                      }
-                    >
-                      {stockError
-                        ? "—"
-                        : stockLoading
-                          ? "…"
-                          : units}
-                    </span>
-                    {!stockLoading && !stockError && (
-                      <small> · {t(availability)}</small>
-                    )}
-                  </td>
-                  <td>
-                    <div className="product-actions">
-                      <button
-                        type="button"
-                        className="btn btn-secondary"
+                  <tr key={product.id}>
+                    <td>
+                      <strong>{product.name}</strong>
+                    </td>
+                    <td data-label={t("Category")}>{product.category}</td>
+                    <td data-label={t("Variants / SKU")}>
+                      <div className="product-variants">
+                        {variants.map((variant) => (
+                          <span key={variant.sku}>
+                            {variant.name}: <code>{variant.sku}</code>
+                            {variant.barcode && (
+                              <>
+                                {" "}
+                                · <code>{variant.barcode}</code>
+                              </>
+                            )}
+                          </span>
+                        ))}
+                      </div>
+                    </td>
+                    <td data-label={t("Price")}>S/ {product.price.toFixed(2)}</td>
+                    <td data-label={t("Stock")} title={stockDescription}>
+                      {stockError || stockLoading ? (
+                        <span className="badge badge-info">{stockError ? "—" : "…"}</span>
+                      ) : (
+                        <StockBadge quantity={units} threshold={threshold} showQuantity />
+                      )}
+                    </td>
+                    <td>
+                      <RowActions
+                        name={product.name}
                         disabled={working}
-                        onClick={(event) => {
-                          openerRef.current = event.currentTarget;
+                        onEdit={trigger => {
+                          openerRef.current = trigger;
                           openEdit(product);
                         }}
-                        aria-label={`${t("Edit")} ${product.name}`}
-                      >
-                        <Pencil size={15} />
-                        {t("Edit")}
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-danger"
-                        disabled={working}
-                        onClick={() => removeProduct(product)}
-                        aria-label={`${t("Delete")} ${product.name}`}
-                      >
-                        <Trash2 size={15} />
-                        {t("Delete")}
-                      </button>
-                    </div>
-                  </td>
-                </tr>
+                        onDelete={() => removeProduct(product)}
+                      />
+                    </td>
+                  </tr>
                 );
               })}
 
@@ -866,6 +832,6 @@ export default function ProductsPage() {
           </form>
         </dialog>
       )}
-    </section>
+    </Workspace>
   );
 }

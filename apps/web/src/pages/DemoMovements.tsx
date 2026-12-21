@@ -1,15 +1,14 @@
+import Workspace from "../components/Workspace";
+import StockTabs from "../components/StockTabs";
+import Metric from "../components/Metric";
+import LossSummary from "../components/LossSummary";
+import MovementRow from "../components/MovementRow";
 import { sumUnits } from "../features/reports/operationTotals";
 import { useSubmission } from "../components/useSubmission";
 import { locationOptions } from "../demo/locations";
 // Route demo movements through the shared operations ledger so balances and history update together.
 import { useMemo, useState } from "react";
-import {
-  ArrowLeftRight,
-  ArrowDownToLine,
-  ArrowUpFromLine,
-  Search,
-  PackageCheck,
-} from "lucide-react";
+import { Search } from "lucide-react";
 import { useLanguage } from "../i18n/languageHook";
 import ChopsSelect from "../components/ChopsSelect";
 import { useOperations } from "../demo/operationsHook";
@@ -18,6 +17,15 @@ import "../styles/stock-movements.css";
 
 /** Distingue la entrada, salida y transferencia de unidades. */
 type Kind = "in" | "out" | "transfer";
+
+const kindLabels = {
+  in: "Stock In",
+  out: "Stock Out",
+  transfer: "Transfer",
+  loss: "Loss",
+  count: "Physical Stock Count",
+};
+
 /** Presenta el formulario y el historial de movimientos demo. */
 export default function DemoMovements() {
   const { t, language } = useLanguage();
@@ -54,9 +62,9 @@ export default function DemoMovements() {
   }
 
   const history = operations.filter((op) => {
-    if (!["in", "out", "transfer"].includes(op.kind)) return false;
     const text = [
       op.id,
+      t(kindLabels[op.kind]),
       products.get(op.sku) ?? op.sku,
       op.reason,
       locationLabel(op.fromLocationId),
@@ -86,86 +94,53 @@ export default function DemoMovements() {
     setQuantity("");
     setNote("");
   });
+  const losses = operations.filter(op => op.kind === "loss");
   return (
-    <section className="ops-page">
-      <header className="ops-heading">
+    <Workspace className="ops-page" panel={<LossSummary losses={losses} />}>
+      <header className="page-title">
         <div>
-          <h2>{t("Stock Movements")}</h2>
-          <p>
-            {t(
-              "Receive goods, record internal exits and transfer items between storage areas.",
-            )}
-          </p>
+          <h2>{t("Stock control")}</h2>
+          <p>{t("Movements, losses and physical counts.")}</p>
         </div>
-        <span className="badge badge-info">{t("Demo Data")}</span>
       </header>
+      <StockTabs />
       <div className="ops-metrics">
-        <article className="ops-metric">
-          <ArrowDownToLine size={18} />
-          <span>{t("Received today")}</span>
-          <strong>{total("in")}</strong>
-          <small>{t("Units")}</small>
-        </article>
-        <article className="ops-metric">
-          <ArrowUpFromLine size={18} />
-          <span>{t("Out today")}</span>
-          <strong>{total("out")}</strong>
-          <small>{t("Units")}</small>
-        </article>
-        <article className="ops-metric">
-          <ArrowLeftRight size={18} />
-          <span>{t("Transferred today")}</span>
-          <strong>{total("transfer")}</strong>
-          <small>{t("Units")}</small>
-        </article>
-        <article className="ops-metric">
-          <PackageCheck size={18} />
-          <span>{t("Latest movement")}</span>
-          <strong className="ops-metric-text">
-            {operations[0]?.id ?? "—"}
-          </strong>
-          <small>
-            {operations.length} {t("records")}
-          </small>
-        </article>
+        <Metric label="Received today" value={total("in")} />
+        <Metric label="Out today" value={total("out")} />
+        <Metric label="Transferred today" value={total("transfer")} />
       </div>
       <div className="ops-columns">
         <form className="ops-panel ops-form" onSubmit={submit} inert={pending} aria-busy={pending}>
           <h3>{t("Register Movement")}</h3>
-          <label>{t("Movement Type")}</label>
-          <div className="ops-segment">
-            {(
-              [
-                ["in", "Stock In"],
-                ["out", "Stock Out"],
-                ["transfer", "Transfer"],
-              ] as const
-            ).map(([value, label]) => (
+          <div className="ops-segment" role="group" aria-label={t("Movement Type")}>
+            {(["in", "out", "transfer"] as const).map(value => (
               <button
                 type="button"
                 key={value}
+                aria-pressed={kind === value}
                 onClick={() => {
                   setKind(value);
                   setError("");
                 }}
                 className={kind === value ? "active" : ""}
               >
-                {t(label)}
+                {t(kindLabels[value])}
               </button>
             ))}
           </div>
-          <label htmlFor="sm-find">{t("Search product / SKU / barcode")}</label>
           <div className="ops-search">
-            <Search size={17} />
+            <Search size={16} aria-hidden="true" />
             <input
               id="sm-find"
+              type="search"
+              aria-label={t("Search product / SKU / barcode")}
               onKeyDown={event => { if (event.key === "Enter") event.preventDefault(); }}
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
                 setSku("");
               }}
-              placeholder={t("Type to find a product...")}
+              placeholder={t("Search product / SKU / barcode")}
               autoComplete="off"
             />
           </div>
@@ -204,46 +179,50 @@ export default function DemoMovements() {
               </span>
             </div>
           )}
-          {kind !== "in" && (
-            <>
-              <label htmlFor="sm-source">{t("Source Location")}</label>
-              <ChopsSelect
-                id="sm-source"
-                ariaLabel={t("Source Location")}
-                value={from}
-                onChange={(value) => setFrom(value)}
-                options={options}
+          <div className="movement-fields">
+            {kind !== "in" && (
+              <div>
+                <label htmlFor="sm-source">{t("Source Location")}</label>
+                <ChopsSelect
+                  id="sm-source"
+                  ariaLabel={t("Source Location")}
+                  value={from}
+                  onChange={(value) => setFrom(value)}
+                  options={options}
+                />
+                {selected && from && (
+                  <small>{t("Available Stock")}: {physical[sku]?.[Number(from)] ?? 0}</small>
+                )}
+              </div>
+            )}
+            {kind !== "out" && (
+              <div>
+                <label htmlFor="sm-destination">
+                  {t("Destination Location")}
+                </label>
+                <ChopsSelect
+                  id="sm-destination"
+                  ariaLabel={t("Destination Location")}
+                  value={to}
+                  onChange={(value) => setTo(value)}
+                  options={options}
+                />
+              </div>
+            )}
+            <div>
+              <label htmlFor="sm-qty">{t("Quantity")}</label>
+              <input
+                id="sm-qty"
+                required
+                type="number"
+                min="1"
+                max={Number.MAX_SAFE_INTEGER}
+                step="1"
+                value={quantity}
+                onChange={(e) => setQuantity(e.target.value)}
               />
-              {selected && from && (
-                <small>{t("Available Stock")}: {physical[sku]?.[Number(from)] ?? 0}</small>
-              )}
-            </>
-          )}
-          {kind !== "out" && (
-            <>
-              <label htmlFor="sm-destination">
-                {t("Destination Location")}
-              </label>
-              <ChopsSelect
-                id="sm-destination"
-                ariaLabel={t("Destination Location")}
-                value={to}
-                onChange={(value) => setTo(value)}
-                options={options}
-              />
-            </>
-          )}
-          <label htmlFor="sm-qty">{t("Quantity")}</label>
-          <input
-            id="sm-qty"
-            required
-            type="number"
-            min="1"
-            max={Number.MAX_SAFE_INTEGER}
-            step="1"
-            value={quantity}
-            onChange={(e) => setQuantity(e.target.value)}
-          />
+            </div>
+          </div>
           <label htmlFor="sm-note">{t("Reason / Notes")}</label>
           <textarea
             id="sm-note"
@@ -267,8 +246,11 @@ export default function DemoMovements() {
             {t(kind === "in" ? "Receive Goods" : "Register Movement")}
           </button>
         </form>
-        <section className="ops-panel">
+        <section className="ops-panel ops-form">
           <h3>{t("Movement History")}</h3>
+          <p className="ops-footnote">
+            {t("Latest movement")} · {operations[0]?.id ?? "—"} · {operations.length} {t("records")}
+          </p>
           <div className="ops-search">
             <Search size={17} />
             <input
@@ -280,31 +262,17 @@ export default function DemoMovements() {
           </div>
           <div className="ops-history">
             {history.map((op) => (
-              <article className="ops-history-row" key={op.id}>
-                <div>
-                  <strong>
-                    {t(
-                      op.kind === "in"
-                        ? "Stock In"
-                        : op.kind === "out"
-                          ? "Stock Out"
-                          : "Transfer",
-                    )}{" "}
-                    · {op.id}
-                  </strong>
-                  <small>
-                    {new Date(op.createdAt).toLocaleString(
-                      language === "es" ? "es-PE" : "en-US",
-                    )}
-                  </small>
-                </div>
-                <p>{products.get(op.sku) ?? op.sku}</p>
-                <p>{locationLabel(op.fromLocationId)} → {locationLabel(op.toLocationId)}</p>
-                <strong>
-                  {op.quantity} {t("Units")}
-                </strong>
-                {op.reason && <small>{op.reason}</small>}
-              </article>
+              <MovementRow
+                key={op.id}
+                id={op.id}
+                kind={kindLabels[op.kind]}
+                product={products.get(op.sku) ?? op.sku}
+                quantity={op.quantity}
+                reason={op.reason}
+                date={new Date(op.createdAt).toLocaleString(language === "es" ? "es-PE" : "en-US")}
+                source={locationLabel(op.fromLocationId)}
+                destination={locationLabel(op.toLocationId)}
+              />
             ))}
             {!history.length && (
               <p className="ops-empty">{t("No movements found.")}</p>
@@ -317,6 +285,6 @@ export default function DemoMovements() {
           "Demo operations are saved in this browser.",
         )}
       </p>
-    </section>
+    </Workspace>
   );
 }

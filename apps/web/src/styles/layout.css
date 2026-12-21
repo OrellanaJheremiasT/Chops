@@ -1,134 +1,210 @@
-/* The shell changes from a persistent sidebar to compact navigation as space decreases. */
-/* Chops: app shell, sidebar and header */
-
 .app-layout {
+  --rail-width: 84px;
+  --page-gap: clamp(18px, 2vw, 32px);
   display: flex;
-  min-height: 100vh;
+  min-height: 100dvh;
 }
 
 .sidebar {
   position: sticky;
   top: 0;
-  width: 190px;
-  height: 100vh;
-  flex-shrink: 0;
-  padding: 18px 12px;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  width: var(--rail-width);
+  height: 100dvh;
+  padding: 20px 6px 10px;
   background: var(--sidebar-bg);
   border-right: 1px solid var(--border);
   overflow-y: auto;
+  scrollbar-width: thin;
 }
 
 .brand {
-  padding: 0 8px 18px;
-  margin-bottom: 16px;
-  border-bottom: 1px solid var(--border);
+  margin-bottom: 14px;
+  text-align: center;
 }
 
-.brand h1 {
+.brand h1, .header-brand {
   margin: 0;
   font-size: 17px;
   font-weight: 800;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.04em;
 }
 
 .sidebar nav {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
+  display: grid;
+  gap: 4px;
+  padding-bottom: 16px;
+}
+
+.sidebar nav .nav-link:not(.active) svg,
+.settings-trigger svg {
+  color: var(--primary-ink);
 }
 
 .nav-link {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border-radius: 7px;
+  justify-content: center;
+  gap: 5px;
+  padding: 9px 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
   color: var(--text-muted);
   text-decoration: none;
+  font-size: 11px;
+  line-height: 1.35;
   font-weight: 500;
-  font-size: 13px;
-  transition:
-    background 0.15s,
-    color 0.15s;
+  cursor: pointer;
 }
 
-.nav-link svg {
-  flex-shrink: 0;
-}
-
-.nav-link:hover {
+.nav-link:hover, .settings-trigger:has(+ :popover-open) {
   background: var(--primary-soft);
-  color: var(--text);
+  color: var(--primary-ink);
 }
 
 .nav-link.active {
-  background: var(--primary-soft);
-  color: var(--primary-ink);
-  box-shadow: inset 3px 0 0 var(--primary);
-  font-weight: 700;
+  background: var(--primary);
+  color: white;
+  font-weight: 600;
+}
+
+.settings-trigger {
+  margin-top: auto;
 }
 
 .main-area {
   flex: 1;
   min-width: 0;
-  background: var(--bg);
 }
 
 .app-header {
-  display: flex;
+  display: none;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
-  min-height: 54px;
-  padding: 8px 20px;
 }
 
-.header-brand {
-  font-size: 16px;
-  font-weight: 800;
+.page-content {
+  padding: var(--page-gap);
 }
 
-.theme-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 8px 11px;
-  border-radius: 7px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text);
-  font-size: 12px;
+.page-content:has(.workspace) {
+  padding: 0;
+}
+
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(272px, 23.4vw, 360px);
+  min-height: 100dvh;
+}
+
+.workspace > section {
+  min-width: 0;
+  padding: var(--page-gap);
+}
+
+.context-panel {
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  overflow-y: auto;
+  background: var(--sidebar-bg);
+  border-left: 1px solid var(--border);
+  padding: var(--page-gap) clamp(16px, 1.55vw, 24px);
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  min-width: 0;
+}
+
+.context-panel > * {
+  flex-shrink: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.context-panel > h3, .settings-panel h2 {
+  margin: 8px 0 0;
+  color: var(--text-muted);
+  font-size: 11px;
   font-weight: 600;
-  cursor: pointer;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
 }
 
-.theme-toggle:hover {
+.context-panel > a {
+  text-decoration: none;
+}
+
+.context-panel > a:has(.stat) {
+  color: var(--text);
+}
+
+.context-panel > a:has(.stat):hover .stat {
   border-color: var(--primary-ink);
 }
 
-.page-content {
-  padding: 8px 20px 24px;
-  max-width: 1500px;
-}
+@media (max-width: 1023px) {
+  .workspace {
+    display: flex;
+    flex-direction: column;
+    min-height: auto;
+  }
 
-/* Keep navigation/header from overflowing the viewport on phones. */
-.app-layout,
-.main-area,
-.page-content {
-  min-width: 0;
-}
-@media (max-width: 520px) {
-  .app-header {
-    gap: 6px;
-    padding-left: 12px;
-    padding-right: 12px;
+  .context-panel {
+    position: static;
+    height: auto;
+    border: 0;
+    border-top: 1px solid var(--border);
+    padding: var(--page-gap);
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+    align-items: stretch;
   }
-  .header-brand {
-    flex: 1 1 auto;
-    min-width: 0;
+
+  .context-panel > :not(.stat, a:has(.stat)) {
+    grid-column: 1 / -1;
   }
-  .page-content {
-    overflow-x: clip;
+
+  /* En catálogos largos el resumen queda junto a los filtros, antes de las filas. */
+  .workspace:has(.record-table) {
+    gap: 14px;
+    padding: var(--page-gap);
+  }
+
+  .workspace > section:has(.record-table) {
+    display: contents;
+  }
+
+  .workspace:has(.record-table) .context-panel {
+    display: flex;
+    flex-flow: row wrap;
+    background: transparent;
+    border: 0;
+    padding: 0;
+    gap: 8px;
+  }
+
+  .context-panel:has(.stat) > a .stat {
+    height: 100%;
+  }
+
+  .workspace:has(.record-table) :is(.record-table, .products-note) {
+    order: 1;
+  }
+
+  .workspace:has(.record-table) .context-panel > .stat {
+    flex: 1;
+    padding: 10px;
+  }
+
+  .workspace:has(.record-table) .context-panel > h3 {
+    flex-basis: 100%;
+    margin: 0;
   }
 }
 
@@ -152,33 +228,6 @@
 }
 .page-content:focus {
   outline: none;
-}
-
-/* ---- Nav / header interaction states ---- */
-.nav-link:active {
-  transform: scale(0.98);
-}
-.theme-toggle {
-  transition:
-    border-color 0.15s,
-    background 0.15s,
-    transform 0.1s;
-}
-.theme-toggle:active {
-  transform: scale(0.97);
-}
-
-/* ---- Page transition (opacity only: never delays interaction) ---- */
-.page-transition {
-  animation: page-in 0.18s ease-out;
-}
-@keyframes page-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
 }
 
 /* ---- Mobile drawer controls (hidden on desktop) ---- */
@@ -216,12 +265,21 @@
     min-width: 0;
   }
 
+  .app-layout {
+    --page-gap: 16px;
+  }
+
   .app-header {
+    display: flex;
     position: sticky;
     top: 0;
     z-index: 30;
     background: var(--bg);
     border-bottom: 1px solid var(--border);
+  }
+
+  .page-content :focus-visible {
+    scroll-margin-top: 76px;
   }
 
   /* Off-canvas sidebar */
@@ -257,6 +315,9 @@
   }
 
   .nav-link {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 12px;
     padding: 12px;
     font-size: 14px;
     min-height: 44px;
@@ -283,6 +344,17 @@
 }
 
 @media print {
+  .workspace {
+    display: block;
+  }
+
+  .workspace > section {
+    padding: 0;
+  }
+
+  .context-panel,
+  .sidebar,
+  .app-header,
   .menu-toggle,
   .sidebar-backdrop,
   .skip-link {
