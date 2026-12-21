@@ -75,7 +75,7 @@
 }
 .chops-date__month button:hover,
 .chops-date__grid button:hover {
-  background: var(--primary-soft);
+  background: var(--option-hover);
 }
 .chops-date__grid {
   display: grid;

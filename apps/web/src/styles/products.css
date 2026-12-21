@@ -23,10 +23,8 @@
   max-width: 100%;
 }
 
-.products-category select {
-  min-width: 0;
-  max-width: 18rem;
-  text-overflow: ellipsis;
+.products-category .chops-select {
+  width: 11rem;
 }
 
 .products-search {
@@ -167,9 +165,8 @@
     width: 100%;
   }
 
-  .products-category select {
+  .products-category .chops-select {
     flex: 1;
-    max-width: none;
   }
 
   .products-search {

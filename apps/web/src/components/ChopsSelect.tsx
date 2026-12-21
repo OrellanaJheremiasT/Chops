@@ -19,6 +19,7 @@ type ChopsSelectProps = {
   options: SelectOption[];
   onChange: (value: string) => void;
   compact?: boolean;
+  disabled?: boolean;
 };
 
 /** Gestiona la selección, el foco y la apertura de la lista. */
@@ -29,8 +30,10 @@ export default function ChopsSelect({
   options,
   onChange,
   compact = false,
+  disabled = false,
 }: ChopsSelectProps) {
-  const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const open = expanded && !disabled;
   const [openAbove, setOpenAbove] = useState(false);
   const [focusIndex, setFocusIndex] = useState(0);
 
@@ -50,7 +53,7 @@ export default function ChopsSelect({
     /** Cierra el menú cuando la interacción ocurre fuera del control. */
     function closeIfOutside(event: PointerEvent) {
       if (!rootRef.current?.contains(event.target as Node)) {
-        setOpen(false);
+        setExpanded(false);
       }
     }
 
@@ -82,13 +85,13 @@ export default function ChopsSelect({
     }
 
     setFocusIndex(Math.max(0, selectedIndex));
-    setOpen(true);
+    setExpanded(true);
   }
 
   /** Aplica la opción elegida y cierra la lista. */
   function choose(nextValue: string) {
     onChange(nextValue);
-    setOpen(false);
+    setExpanded(false);
     buttonRef.current?.focus();
   }
 
@@ -99,7 +102,7 @@ export default function ChopsSelect({
       if (!open) showOptions();
     } else if (event.key === "Escape" && open) {
       event.preventDefault();
-      setOpen(false);
+      setExpanded(false);
     }
   }
 
@@ -110,10 +113,10 @@ export default function ChopsSelect({
   ) {
     if (event.key === "Escape") {
       event.preventDefault();
-      setOpen(false);
+      setExpanded(false);
       buttonRef.current?.focus();
     } else if (event.key === "Tab") {
-      setOpen(false);
+      setExpanded(false);
     } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       const increment = event.key === "ArrowDown" ? 1 : -1;
@@ -133,12 +136,13 @@ export default function ChopsSelect({
         id={id}
         ref={buttonRef}
         type="button"
+        disabled={disabled}
         className={`chops-select__trigger${open ? " is-open" : ""}`}
         aria-label={ariaLabel}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
-        onClick={() => (open ? setOpen(false) : showOptions())}
+        onClick={() => (open ? setExpanded(false) : showOptions())}
         onKeyDown={handleTriggerKey}
       >
         <span className="chops-select__value">{selected?.label ?? "—"}</span>

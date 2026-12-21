@@ -162,9 +162,8 @@
   border-bottom: 0;
 }
 
-.ops-options button:hover,.ops-options button.selected {
-  background: var(--primary-soft);
-  color: var(--primary-ink);
+.ops-options [aria-selected="true"] small {
+  color: inherit;
 }
 
 .ops-options small {

@@ -28,6 +28,7 @@
   --text-muted: #595959;
   --border: #D4D4D4;
   --primary-soft: #E8E9FC;
+  --option-hover: color-mix(in srgb, var(--primary-ink) 14%, var(--surface-raised));
 
   /* State bases remain the exact requested values. Text shades only
      adapt to ensure readable contrast on the current surface. */

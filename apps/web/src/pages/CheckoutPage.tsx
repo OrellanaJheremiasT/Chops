@@ -2,6 +2,7 @@ import { useSubmission } from "../components/useSubmission";
 import { findItems } from "../demo/operationsHelpers";
 import { demoMode } from "../api/client";
 import { createSale, listSales, operationError } from "../api/operations";
+import ChopsSelect from "../components/ChopsSelect";
 import OperationHeader from "../components/OperationHeader";
 import { useStockOperations } from "../features/inventory/useStockOperations";
 import { useState } from "react";
@@ -301,12 +302,16 @@ export default function CheckoutPage() {
           </div>
 
           <label htmlFor="sale-location">{t("Exhibition")}</label>
-          <select id="sale-location" value={locationId} disabled={cart.length > 0 || !exhibitions.length}
-            onChange={event => setSelection(event.target.value)}>
-            {!locationId && <option value="">{t("Exhibition unavailable")}</option>}
-            {stock.options.filter(opt => exhibitions.some(loc => String(loc.id) === opt.value))
-              .map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
-          </select>
+          <ChopsSelect
+            id="sale-location"
+            ariaLabel={t("Exhibition")}
+            value={locationId}
+            disabled={cart.length > 0 || !exhibitions.length}
+            options={locationId
+              ? stock.options.filter(opt => exhibitions.some(loc => String(loc.id) === opt.value))
+              : [{ value: "", label: t("Exhibition unavailable") }]}
+            onChange={setSelection}
+          />
           <div className="products-search checkout-search">
             <Search size={17} aria-hidden="true" />
 
