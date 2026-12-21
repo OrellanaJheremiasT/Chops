@@ -10,7 +10,7 @@ type ConnectionStatus = "checking" | "online" | "offline";
 
 /** Muestra el estado de la última comprobación de conexión. */
 export default function ApiStatus() {
-  const { language } = useLanguage();
+  const { language, t } = useLanguage();
   const [status, setStatus] = useState<ConnectionStatus>("checking");
 
   const [refreshKey, setRefreshKey] = useState(0);
@@ -37,7 +37,7 @@ export default function ApiStatus() {
     };
   }, [refreshKey]);
 
-  if (demoMode) return null;
+  if (demoMode) return <p>{t("Demo Data")}</p>;
 
   const descriptions = {
     checking:
@@ -56,7 +56,7 @@ export default function ApiStatus() {
   return (
     <button
       type="button"
-      className="theme-toggle"
+      className={`api-status ${status}`}
       title={description}
       aria-label={description}
       onClick={() => {
@@ -69,16 +69,17 @@ export default function ApiStatus() {
       {status === "online" && (
         <CheckCircle2
           size={16}
-          color="var(--success, #0CCA4A)"
+          color="var(--success-ink)"
           aria-hidden="true"
         />
       )}
 
       {status === "offline" && (
-        <XCircle size={16} color="var(--danger, #931621)" aria-hidden="true" />
+        <XCircle size={16} color="var(--danger-ink)" aria-hidden="true" />
       )}
 
-      <span>API</span>
+      API
+      <span>{t({ checking: "Loading…", online: "Connected", offline: "Offline" }[status])}</span>
     </button>
   );
 }

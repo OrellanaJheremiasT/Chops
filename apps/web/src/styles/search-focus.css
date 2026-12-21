@@ -2,7 +2,7 @@
 /* Single focus ring: search wrapper owns the visible border. */
 .products-search:focus-within, .ops-search:focus-within,
 .sm-search:focus-within, .inventory-search .products-search:focus-within {
-  border-color: var(--primary);
+  border-color: var(--focus-ring);
   box-shadow: 0 0 0 2px var(--primary-soft);
 }
 .products-search input, .ops-search input, .sm-search input,

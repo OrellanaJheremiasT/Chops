@@ -1,3 +1,11 @@
+import Workspace from "../components/Workspace";
+import StockTabs from "../components/StockTabs";
+import Metric from "../components/Metric";
+import LossSummary from "../components/LossSummary";
+import MovementRow from "../components/MovementRow";
+import { Search } from "lucide-react";
+import { listLosses } from "../api/operations";
+import { useApiSnapshot } from "../components/useApiSnapshot";
 // The route chooses the live or demo workflow before loading any data. Live writes are followed by a refresh from the API.
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
@@ -100,6 +108,8 @@ function ApiMovements() {
   const [version, setVersion] = useState(0);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
+  // Un fallo al consultar mermas no debe bloquear el registro de movimientos.
+  const losses = useApiSnapshot(listLosses);
 
   const [kind, setKind] = useState<MovementKind>("IN");
   const [productSearch, setProductSearch] = useState("");
@@ -138,6 +148,7 @@ function ApiMovements() {
     setLoadError("");
     setSnapshot(null);
     setVersion((current) => current + 1);
+    losses.refresh();
   }
 
   const loading = snapshot === null && !loadError;
@@ -263,6 +274,9 @@ function ApiMovements() {
   );
 
   const productLabels = new Map(variants.map((item) => [item.value, item.label]));
+  const lossById = new Map(!losses.loading && !losses.failed
+    ? losses.snapshot?.map(loss => [loss.id, loss])
+    : []);
   const historyQuery = historySearch.trim().toLowerCase();
   const movements = snapshot?.movements ?? [];
   const history = movements.filter((movement) => {
@@ -274,6 +288,7 @@ function ApiMovements() {
       movement.id,
       productLabels.get(movement.sku) ?? movement.sku,
       t(kindLabels[movement.kind]),
+      lossById.has(movement.id) ? t("Loss") : "",
       movement.reason,
     ].join(" ").toLowerCase();
 
@@ -295,41 +310,40 @@ function ApiMovements() {
   }
 
   const choose = { value: "", label: label("Select…", "Selecciona…") };
+  const panel = (
+    <>
+      {losses.loading && <p role="status">{t("Loading…")}</p>}
+      {losses.loadError && (
+        <>
+          <p className="ops-error" role="alert">{t(losses.loadError)}</p>
+          <button type="button" className="btn btn-secondary" onClick={losses.refresh}>{t("Refresh")}</button>
+        </>
+      )}
+      {!losses.loading && !losses.failed && losses.snapshot && <LossSummary losses={losses.snapshot} />}
+    </>
+  );
 
   return (
-    <section className="ops-page">
-      <OperationHeader title="Stock Movements" loading={loading}
-        pending={saving} refresh={refresh} />
-      {loadError && (
-        <p className="ops-error" role="alert">
-          {label("Could not load inventory. Use Refresh.", "No se pudo cargar el inventario. Pulsa Actualizar.")}
-          {" "}{loadError}
-        </p>
-      )}
+    <Workspace className="ops-page" panel={panel}>
+      <OperationHeader title="Stock control" description="Movements, losses and physical counts."
+        loading={loading} pending={saving} refresh={refresh}
+        error={loadError ? label("Could not load inventory. Use Refresh.", "No se pudo cargar el inventario. Pulsa Actualizar.") + " " + loadError : ""} />
+      <StockTabs />
       {formError && <p className="ops-error" role="alert">{formError}</p>}
 
       {snapshot && (
         <>
           <div className="ops-metrics">
-            {kinds.map((value) => (
-              <article className="ops-metric" key={value}>
-                <span>{t({ IN: "Received today", OUT: "Out today", TRANSFER: "Transferred today" }[value])}</span>
-                <strong>{dailyUnits[value]}</strong>
-                <small>{t("Units")}</small>
-              </article>
-            ))}
-            <article className="ops-metric">
-              <span>{t("Latest movement")}</span>
-              <strong>{movements[0] ? `#${movements[0].id}` : "—"}</strong>
-              <small>{movements.length} {t("records")}</small>
-            </article>
+            <Metric label="Received today" value={dailyUnits.IN} />
+            <Metric label="Out today" value={dailyUnits.OUT} />
+            <Metric label="Transferred today" value={dailyUnits.TRANSFER} />
           </div>
 
           <div className="ops-columns">
             <form className="ops-panel ops-form" onSubmit={submit} inert={saving} aria-busy={saving}>
               <h3>{t("Register Movement")}</h3>
 
-              <div className="ops-segment">
+              <div className="ops-segment" role="group" aria-label={t("Movement Type")}>
                 {kinds.map((value) => (
                   <button type="button" key={value}
                     aria-pressed={kind === value}
@@ -340,53 +354,60 @@ function ApiMovements() {
                 ))}
               </div>
 
-              <label htmlFor="sm-search">{t("Search product / SKU / barcode")}</label>
-              <input id="sm-search" type="search" value={productSearch}
-                onKeyDown={event => {
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    if (exactVariant) setSku(exactVariant.value);
-                  }
-                }}
-                onChange={(event) => { setProductSearch(event.target.value); setSku(""); }} />
+              <div className="ops-search">
+                <Search size={16} aria-hidden="true" />
+                <input id="sm-search" type="search" value={productSearch}
+                  aria-label={t("Search product / SKU / barcode")}
+                  placeholder={t("Search product / SKU / barcode")}
+                  onKeyDown={event => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      if (exactVariant) setSku(exactVariant.value);
+                    }
+                  }}
+                  onChange={(event) => { setProductSearch(event.target.value); setSku(""); }} />
+              </div>
 
-              <label htmlFor="sm-sku">SKU</label>
               <ChopsSelect id="sm-sku" ariaLabel="SKU" value={selectedSku}
-                options={[choose, ...visibleVariants]} onChange={setSku} />
+                options={[{ value: "", label: t("Select SKU") }, ...visibleVariants]} onChange={setSku} />
               {!visibleVariants.length && <small>{t("No products found.")}</small>}
 
-              {kind !== "IN" && (
-                <>
-                  <label htmlFor="sm-from">{t("Source Location")}</label>
-                  <ChopsSelect id="sm-from" ariaLabel={t("Source Location")}
-                    value={sourceId === null ? "" : String(sourceId)}
-                    options={[choose, ...locationOptions]} onChange={setSource} />
-                  {selectedSku && sourceId !== null && (
-                    <small>{t("Available Stock")}: {balanceAt(sourceId)}</small>
-                  )}
-                </>
-              )}
+              <div className="movement-fields">
+                {kind !== "IN" && (
+                  <div>
+                    <label htmlFor="sm-from">{t("Source Location")}</label>
+                    <ChopsSelect id="sm-from" ariaLabel={t("Source Location")}
+                      value={sourceId === null ? "" : String(sourceId)}
+                      options={[choose, ...locationOptions]} onChange={setSource} />
+                    {selectedSku && sourceId !== null && (
+                      <small>{t("Available Stock")}: {balanceAt(sourceId)}</small>
+                    )}
+                  </div>
+                )}
 
-              {kind !== "OUT" && (
-                <>
-                  <label htmlFor="sm-to">{t("Destination Location")}</label>
-                  <ChopsSelect id="sm-to" ariaLabel={t("Destination Location")}
-                    value={destinationId === null ? "" : String(destinationId)}
-                    options={[choose, ...targetOptions]} onChange={setDestination} />
-                  {selectedSku && destinationId !== null && (
-                    <small>{t("Current stock")}: {balanceAt(destinationId)}</small>
-                  )}
-                </>
-              )}
+                {kind !== "OUT" && (
+                  <div>
+                    <label htmlFor="sm-to">{t("Destination Location")}</label>
+                    <ChopsSelect id="sm-to" ariaLabel={t("Destination Location")}
+                      value={destinationId === null ? "" : String(destinationId)}
+                      options={[choose, ...targetOptions]} onChange={setDestination} />
+                    {selectedSku && destinationId !== null && (
+                      <small>{t("Current stock")}: {balanceAt(destinationId)}</small>
+                    )}
+                  </div>
+                )}
+
+                <div>
+                  <label htmlFor="sm-qty">{t("Quantity")}</label>
+                  <input id="sm-qty" type="number" min="1" step="1" required
+                    max={Number.MAX_SAFE_INTEGER}
+                    value={quantity} onChange={(event) => setQuantity(event.target.value)} />
+                </div>
+              </div>
 
               {!activeLocations.length && (
                 <p role="status">{label("No active locations.", "No hay ubicaciones activas.")}</p>
               )}
-
-              <label htmlFor="sm-qty">{t("Quantity")}</label>
-              <input id="sm-qty" type="number" min="1" step="1" required
-                max={Number.MAX_SAFE_INTEGER}
-                value={quantity} onChange={(event) => setQuantity(event.target.value)} />
 
               <label htmlFor="sm-reason">{t("Reason / Notes")}</label>
               <textarea id="sm-reason" rows={2} maxLength={240}
@@ -400,47 +421,58 @@ function ApiMovements() {
 
             <section className="ops-panel ops-form">
               <h3>{t("Movement History")}</h3>
+              <p className="ops-footnote">
+                {t("Latest movement")} · {movements[0] ? `#${movements[0].id}` : "—"} · {movements.length} {t("records")}
+              </p>
 
-              <label htmlFor="sm-history">{t("Search movements")}</label>
-              <input id="sm-history" type="search" value={historySearch}
-                onChange={(event) => setHistorySearch(event.target.value)} />
+              <div className="ops-search">
+                <Search size={16} aria-hidden="true" />
+                <input id="sm-history" type="search" value={historySearch}
+                  aria-label={t("Search movements")} placeholder={t("Search movements...")}
+                  onChange={(event) => setHistorySearch(event.target.value)} />
+              </div>
+              <div className="movement-fields">
+                <ChopsSelect id="sm-branch" ariaLabel={t("Branch")} value={branchFilter}
+                  options={[
+                    { value: "", label: t("All branches") },
+                    ...snapshot.branches.map((item) => ({ value: String(item.id), label: item.name })),
+                    { value: "null", label: t("Central / Independent") },
+                  ]}
+                  onChange={(value) => { setBranchFilter(value); setLocationFilter(""); }} />
 
-              <label htmlFor="sm-branch">{t("Branch")}</label>
-              <ChopsSelect id="sm-branch" ariaLabel={t("Branch")} value={branchFilter}
-                options={[
-                  { value: "", label: t("All branches") },
-                  ...snapshot.branches.map((item) => ({ value: String(item.id), label: item.name })),
-                  { value: "null", label: t("Central / Independent") },
-                ]}
-                onChange={(value) => { setBranchFilter(value); setLocationFilter(""); }} />
-
-              <label htmlFor="sm-location">{t("Location")}</label>
-              <ChopsSelect id="sm-location" ariaLabel={t("Location")} value={locationFilter}
-                options={[
-                  { value: "", label: label("All locations", "Todas las ubicaciones") },
-                  ...filterLocations.map((item) => ({
-                    value: String(item.id), label: locationLabel(item.id),
-                  })),
-                ]}
-                onChange={setLocationFilter} />
+                <ChopsSelect id="sm-location" ariaLabel={t("Location")} value={locationFilter}
+                  options={[
+                    { value: "", label: label("All locations", "Todas las ubicaciones") },
+                    ...filterLocations.map((item) => ({
+                      value: String(item.id), label: locationLabel(item.id),
+                    })),
+                  ]}
+                  onChange={setLocationFilter} />
+              </div>
 
               <div className="ops-history">
-                {history.map((movement) => (
-                  <article className="ops-history-row" key={movement.id}>
-                    <strong>#{movement.id} · {t(kindLabels[movement.kind])}</strong>
-                    <small>{dateFormat.format(new Date(movement.createdAt))}</small>
-                    <p>{productLabels.get(movement.sku) ?? movement.sku}</p>
-                    <p>{locationLabel(movement.fromLocationId)} → {locationLabel(movement.toLocationId)}</p>
-                    <strong>{movement.quantity} {t("Units")}</strong>
-                    {movement.reason && <small>{movement.reason}</small>}
-                  </article>
-                ))}
+                {history.map(movement => {
+                  const loss = lossById.get(movement.id);
+                  return (
+                    <MovementRow
+                      key={movement.id}
+                      id={`#${movement.id}`}
+                      kind={loss ? "Loss" : kindLabels[movement.kind]}
+                      product={productLabels.get(movement.sku) ?? movement.sku}
+                      quantity={movement.quantity}
+                      reason={loss ? t(loss.reason) : movement.reason}
+                      date={dateFormat.format(new Date(movement.createdAt))}
+                      source={locationLabel(movement.fromLocationId)}
+                      destination={locationLabel(movement.toLocationId)}
+                    />
+                  );
+                })}
                 {!history.length && <p className="ops-empty">{t("No movements found.")}</p>}
               </div>
             </section>
           </div>
         </>
       )}
-    </section>
+    </Workspace>
   );
 }

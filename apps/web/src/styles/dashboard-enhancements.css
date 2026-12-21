@@ -1,23 +1,53 @@
 /* Apply dashboard-specific refinements after the base dashboard rules. */
-.dashboard-v2 {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
+.dash-kpis, .dash-filters {
+  display: grid;
+  gap: 12px;
 }
 
 .dash-kpis {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
-.dash-kpis .stat {
-  min-height: 110px;
+.dash-filters {
+  width: min(100%, 356px);
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
 }
 
-.dash-kpis .stat-value {
-  overflow-wrap: anywhere;
-  font-size: 20px;
+.page-title .dash-sale {
+  display: none;
+}
+
+@media (max-width: 1023px) {
+  .context-panel .dash-sale {
+    display: none;
+  }
+
+  .page-title .dash-sale {
+    display: inline-flex;
+  }
+
+  .dashboard-page .page-title {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .dashboard-page .dash-filters {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+}
+
+@media (max-width: 520px) {
+  .dashboard-page .page-title p {
+    display: none;
+  }
+
+  .page-title .dash-sale {
+    padding-inline: 10px;
+    gap: 5px;
+  }
 }
 
 .dash-panels {
@@ -36,17 +66,11 @@
 
 .dash-panel h3 {
   font-size: 14px;
-  margin: 0 0 18px;
+  margin: 0 0 4px;
 }
 
-.dash-panel h3 small {
-  color: var(--text-muted);
-  font-size: 11px;
-  font-weight: 400;
-}
-
-.dash-panel .dash-subhead {
-  margin-top: 22px;
+.dash-more .dash-panel:first-child {
+  grid-column: 1 / -1;
 }
 
 .dash-ranking {
@@ -55,8 +79,9 @@
   align-items: center;
   gap: 10px;
   border-bottom: 1px solid var(--border);
-  font-size: 12px;
-  padding: 12px 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  padding: 9px 0;
 }
 
 .dash-ranking strong {
@@ -100,16 +125,6 @@
   white-space: nowrap;
 }
 
-.dash-panel > .ops-footnote {
-  margin-top: 16px;
-}
-
-@media (max-width: 1150px) {
-  .dash-kpis {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
 @media (max-width: 750px) {
   .dash-panels {
     grid-template-columns: 1fr;
@@ -118,7 +133,11 @@
 
 @media (max-width: 500px) {
   .dash-kpis {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .dash-kpis .stat:first-child:nth-last-child(3) {
+    grid-column: 1 / -1;
   }
 
   .dash-kpis .stat {
@@ -134,61 +153,23 @@
   }
 }
 
-.dash-controls {
-  container-type: inline-size;
-  padding: 16px;
-  font-size: 13px;
-}
-
-.dash-filters,
-.dash-options {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px 16px;
-}
-
-.dash-filter {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: end;
-  gap: 6px;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--text-muted);
-}
-
-.dash-filter input,
-.dash-inventory .btn {
-  min-height: 40px;
-  padding: 8px 12px;
-  font-size: 13px;
-  border-radius: 8px;
-}
-
-.dash-inventory {
-  text-decoration: none;
-}
-
-.dash-inventory .btn {
-  justify-content: flex-start;
-  color: var(--primary-ink);
-  background: var(--primary-soft);
-  border-color: transparent;
-}
-
-.dash-inventory:hover .btn {
-  border-color: var(--primary-ink);
-}
-
-.dash-inventory svg {
-  margin-inline-start: auto;
-}
-
 .dash-indicators {
-  margin-top: 16px;
+  margin-top: 6px;
+  font-size: 13px;
   border-top: 1px solid var(--border);
 }
 
+.dash-threshold {
+  display: grid;
+  gap: 6px;
+}
+
+.dash-options {
+  display: grid;
+  gap: 8px;
+}
+
+.dash-more summary,
 .dash-indicators summary,
 .dash-options label {
   display: flex;
@@ -198,13 +179,26 @@
   border-radius: 7px;
 }
 
+.dash-more summary,
 .dash-indicators summary {
   min-height: 44px;
-  margin: 4px 0 -10px;
+  margin: 4px 0;
   font-weight: 600;
   list-style: none;
 }
 
+.dash-more summary {
+  justify-content: center;
+  margin: 0;
+  font-size: 13px;
+  color: var(--primary-ink);
+}
+
+.dash-more summary:hover {
+  background: var(--primary-soft);
+}
+
+.dash-more summary::-webkit-details-marker,
 .dash-indicators summary::-webkit-details-marker {
   display: none;
 }
@@ -214,13 +208,11 @@
   color: var(--primary-ink);
 }
 
-.dash-indicators summary span {
-  margin-inline-start: auto;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  color: var(--text-muted);
+.dash-indicators summary svg:last-child {
+  margin-left: auto;
 }
 
+.dash-more[open] summary svg,
 .dash-indicators[open] summary svg:last-child {
   transform: rotate(180deg);
 }
@@ -270,7 +262,7 @@
   transform: translateY(-1px) rotate(45deg);
 }
 
-.dash-controls :focus-visible {
+.dash-indicators :focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
@@ -285,22 +277,8 @@
   }
 }
 
-@container (max-width: 820px) {
-  .dash-filters,
-  .dash-options {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@container (max-width: 440px) {
-  .dash-filters,
-  .dash-options {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .dash-filter input,
-  .dash-inventory .btn,
-  .dash-options label {
-    min-height: 44px;
+@media (max-width: 360px) {
+  .dash-filters {
+    grid-template-columns: 1fr;
   }
 }

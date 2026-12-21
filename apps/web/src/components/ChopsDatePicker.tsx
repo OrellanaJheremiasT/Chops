@@ -118,7 +118,7 @@ export default function ChopsDatePicker({
           <div className="chops-date__month">
             <button
               type="button"
-              aria-label="Previous month"
+              aria-label={locale.startsWith("es") ? "Mes anterior" : "Previous month"}
               onClick={() => moveMonth(-1)}
             >
               <ChevronLeft size={18} />
@@ -131,7 +131,7 @@ export default function ChopsDatePicker({
             </strong>
             <button
               type="button"
-              aria-label="Next month"
+              aria-label={locale.startsWith("es") ? "Mes siguiente" : "Next month"}
               onClick={() => moveMonth(1)}
             >
               <ChevronRight size={18} />
