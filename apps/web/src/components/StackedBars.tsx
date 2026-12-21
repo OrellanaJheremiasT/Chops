@@ -156,7 +156,7 @@ export default function StackedBars({ operations, days }: StackedBarsProps) {
       <div className="chops-stacked-bars__heading">
         <div>
           <h3>{t("Inventory activity")}</h3>
-          <p>{t("Units moved or adjusted in the selected period")}</p>
+          <p>{countText(totalUnits)} {t(totalUnits === 1 ? "unit moved or adjusted" : "units moved or adjusted")}</p>
         </div>
 
         <div
@@ -189,11 +189,6 @@ export default function StackedBars({ operations, days }: StackedBarsProps) {
         </div>
       </div>
 
-      <div className="chops-stacked-bars__summary">
-        <strong>{countText(totalUnits)}</strong>
-        <span>{t("units of inventory activity")}</span>
-      </div>
-
       <div className="chops-stacked-bars__chart">
         <div
           className="chops-stacked-bars__plot"
@@ -205,6 +200,7 @@ export default function StackedBars({ operations, days }: StackedBarsProps) {
             <button
               key={bucket.key}
               type="button"
+              disabled={totalUnits === 0}
               className={`chops-stacked-bars__column${active?.key === bucket.key ? " is-active" : ""}`}
               aria-label={`${bucketLabel(bucket)}: ${countText(bucket.total)} ${t("Units")}`}
               aria-pressed={active?.key === bucket.key}
@@ -246,7 +242,7 @@ export default function StackedBars({ operations, days }: StackedBarsProps) {
         )}
       </div>
 
-      {active && (
+      {active && totalUnits > 0 && (
         <div className="chops-stacked-bars__detail" role="status">
           <strong>{bucketLabel(active)}</strong>
           <span>
@@ -278,10 +274,6 @@ export default function StackedBars({ operations, days }: StackedBarsProps) {
           </span>
         ))}
       </div>
-
-      <p className="chops-stacked-bars__note">
-        {t("Demo sales appear as stock exits.")}
-      </p>
     </section>
   );
 }

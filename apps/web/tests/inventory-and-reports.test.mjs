@@ -1,3 +1,4 @@
+import { stockStatus, stockSummary } from "../src/features/inventory/stockSummary.ts";
 import { formatCents, lossAmount, sumUnits } from "../src/features/reports/operationTotals.ts";
 // Exercise stock aggregation, demo movement invariants, and CSV handling without mounting the interface.
 import assert from "node:assert/strict";
@@ -86,4 +87,18 @@ test("las sumas de movimientos repetidos y costos de merma mantienen la precisiÃ
   assert.equal(sumUnits(operations), 9007199254740993n);
   assert.equal(lossAmount(operations, [{ sku: "A", cost: 0.01 }, { sku: "B", cost: 0.01 }]), "90071992547409.93");
   assert.equal(formatCents(5n), "0.05");
+});
+
+test("stock alerts count each SKU independently and include the threshold", () => {
+  assert.deepEqual([0, 1, 5, 6].map(units => stockStatus(units, 5)), ["out", "low", "low", "available"]);
+  assert.deepEqual(stockSummary([0, 1, 5, 6, 40], 5), { units: 52, low: 2, out: 1 });
+  assert.deepEqual(stockSummary([], 5), { units: 0, low: 0, out: 0 });
+});
+
+test("the summary applies the stock status to each SKU after combining the selected locations", () => {
+  const rows = buildStockRows(snapshot, [shop, depot], "all");
+  assert.deepEqual(stockSummary(rows.map(row => row.exhibition), 8), { units: 8, low: 1, out: 1 });
+  assert.deepEqual(stockSummary(rows.map(row => row.exhibition + row.warehouse), 8), {
+    units: 21, low: 0, out: 1,
+  });
 });

@@ -1,3 +1,5 @@
+import Workspace from "../components/Workspace";
+import Metric from "../components/Metric";
 import { ApiError, demoMode } from "../api/client";
 import { closePeriod, loadReportWithClosings } from "../api/reports";
 import { useApiSnapshot } from "../components/useApiSnapshot";
@@ -7,10 +9,6 @@ import {
   Download,
   Printer,
   CalendarCheck,
-  Database,
-  Package,
-  ArrowLeftRight,
-  AlertTriangle,
 } from "lucide-react";
 
 import { useLanguage } from "../i18n/languageHook";
@@ -282,51 +280,9 @@ export default function ReportsPage() {
   const header = (
     <OperationHeader title="Reports & Analytics"
       description="Download reports, review performance and archive period closings."
-      loading={loading} error={loadError} pending={pending} refresh={refresh} />
-  );
-  if (!source || loadError) return header;
-
-  const cards = [
-    {
-      label: "Period operations",
-      value: periodOps.length,
-      icon: Database,
-    },
-    {
-      label: "Current stock",
-      value: currentStock,
-      icon: Package,
-    },
-    {
-      label: "Recorded transfers",
-      value: stats.transfers,
-      icon: ArrowLeftRight,
-    },
-    {
-      label: "Loss units in period",
-      value: stats.lossUnits,
-      icon: AlertTriangle,
-    },
-    {
-      label: "Estimated loss cost",
-      value: stats.lossCost === null ? "—" : `S/ ${stats.lossCost}`,
-      icon: AlertTriangle,
-    },
-    {
-      label: "Unexplained shortage units",
-      value: stats.shortages,
-      icon: AlertTriangle,
-    },
-  ];
-
-  return (
-    <section className="reports-page">
-      {header}
-
-      <section className="reports-panel reports-filters" inert={pending || loading}>
-        <h3>{t("Report period")}</h3>
-
-        <div className="reports-filter-grid">
+      loading={loading} error={loadError} pending={pending} refresh={refresh}>
+      {source && !loadError && (
+        <div className="reports-filter-grid" inert={pending || loading}>
           <div className="reports-filter-field">
             <label htmlFor="reports-period">{t("Period")}</label>
             <ChopsSelect
@@ -371,245 +327,257 @@ export default function ReportsPage() {
             />
           </label>
         </div>
+      )}
+    </OperationHeader>
+  );
+  if (!source || loadError) return header;
 
-        {!validPeriod && (
-          <p className="reports-error">{t("Choose a valid period.")}</p>
-        )}
-      </section>
+  const downloads = (
+    <>
+      <h3>{t("Download reports")}</h3>
+      <div className="reports-download-grid" inert={loading || pending}>
+        <button type="button" onClick={exportSummary}>
+          <Download size={16} />
+          {t("Download summary CSV")}
+        </button>
+
+        <button
+          type="button"
+          onClick={() =>
+            exportOperations(
+              `chops-operations-${periodFilename}.csv`,
+              periodOps,
+            )
+          }
+        >
+          <Download size={16} />
+          {t("Export operations CSV")}
+        </button>
+
+        <button
+          type="button"
+          onClick={() =>
+            exportOperations("chops-all-operations.csv", operations)
+          }
+        >
+          <Download size={16} />
+          {t("Export full history CSV")}
+        </button>
+
+        <button
+          type="button"
+          onClick={() =>
+            downloadCSV(
+              "chops-inventory-current.csv",
+              [
+                "SKU",
+                "Product",
+                "Variant",
+                "Category",
+                "Barcode",
+                "Exhibition",
+                "Warehouse",
+                "Total",
+                "Cost",
+                "Price",
+              ],
+              inventoryRows,
+            )
+          }
+        >
+          <Download size={16} />
+          {t("Export inventory CSV")}
+        </button>
+
+        <button
+          type="button"
+          onClick={() =>
+            exportOperations(
+              `chops-losses-${periodFilename}.csv`,
+              periodOps.filter((op) => op.kind === "loss"),
+            )
+          }
+        >
+          <Download size={16} />
+          {t("Export losses CSV")}
+        </button>
+
+        <button
+          type="button"
+          onClick={() =>
+            exportOperations(
+              `chops-counts-${periodFilename}.csv`,
+              periodOps.filter((op) => op.kind === "count"),
+            )
+          }
+        >
+          <Download size={16} />
+          {t("Export counts CSV")}
+        </button>
+
+        <button
+          type="button"
+          disabled={!closings}
+          onClick={() =>
+            downloadJSON(demoMode ? "chops-demo-backup.json" : "chops-api-backup.json", {
+              app: "Chops",
+              ...(snapshot && {
+                branches: snapshot.branches,
+                locations: snapshot.areas,
+                physical: snapshot.physical,
+              }),
+              exportedAt: new Date().toISOString(),
+              items,
+              balances,
+              operations,
+              closings,
+            })
+          }
+        >
+          <Download size={16} />
+          {t("Export JSON backup")}
+        </button>
+
+        <button type="button" onClick={() => window.print()}>
+          <Printer size={16} />
+          {t("Print report / Save PDF")}
+        </button>
+      </div>
+    </>
+  );
+
+  return (
+    <Workspace className="reports-page" panel={downloads}>
+      {header}
+      {!validPeriod && <p role="alert" className="reports-error">{t("Choose a valid period.")}</p>}
 
       <div className="reports-metrics">
-        {cards.map(({ label, value, icon: Icon }) => (
-          <article key={label}>
-            <Icon size={18} />
-            <span>{t(label)}</span>
-            <strong>{value}</strong>
-          </article>
-        ))}
+        <Metric label="Period operations" value={periodOps.length} />
+        <Metric label="Current stock" value={currentStock} />
+        <Metric label="Recorded transfers" value={stats.transfers} />
+        <Metric label="Loss units in period" value={stats.lossUnits} />
       </div>
 
-      <section className="reports-panel">
-        <h3>{t("Period summary")}</h3>
+      <div className="reports-columns">
+        <section className="reports-panel">
+          <h3>{t("Period summary")}</h3>
 
-        <div className="reports-line">
-          <span>{t("Stock received")}</span>
-          <strong>{stats.received}</strong>
-        </div>
+          <div className="reports-line">
+            <span>{t("Stock received")}</span>
+            <strong>{stats.received}</strong>
+          </div>
 
-        <div className="reports-line">
-          <span>{t("Stock dispatched")}</span>
-          <strong>{stats.dispatched}</strong>
-        </div>
+          <div className="reports-line">
+            <span>{t("Stock dispatched")}</span>
+            <strong>{stats.dispatched}</strong>
+          </div>
 
-        <div className="reports-line">
-          <span>{t("Sales")}</span>
-          <strong>{stats.revenue === null ? "—" : `S/ ${stats.revenue}`}</strong>
-        </div>
-        <div className="reports-line">
-          <span>{t("Transactions")}</span>
-          <strong>{stats.transactions}</strong>
-        </div>
-        {!demoMode && <p className="reports-caveat">{t("Unit costs are unavailable in the API.")}</p>}
-      </section>
+          <div className="reports-line">
+            <span>{t("Sales")}</span>
+            <strong>{stats.revenue === null ? "—" : `S/ ${stats.revenue}`}</strong>
+          </div>
+          <div className="reports-line">
+            <span>{t("Transactions")}</span>
+            <strong>{stats.transactions}</strong>
+          </div>
+          <div className="reports-line">
+            <span>{t("Estimated loss cost")}</span>
+            <strong>{stats.lossCost === null ? "—" : `S/ ${stats.lossCost}`}</strong>
+          </div>
+          <div className="reports-line">
+            <span>{t("Unexplained shortage units")}</span>
+            <strong>{stats.shortages}</strong>
+          </div>
+          {!demoMode && <p className="reports-caveat">{t("Unit costs are unavailable in the API.")}</p>}
+        </section>
 
-      <section className="reports-panel">
-        <h3>{t("Download reports")}</h3>
+        <section className="reports-panel">
+          <h3>
+            <CalendarCheck size={18} />
+            {t("Period closing")}
+          </h3>
 
-        <div className="reports-download-grid" inert={loading || pending}>
-          <button type="button" onClick={exportSummary}>
-            <Download size={16} />
-            {t("Download summary CSV")}
-          </button>
-
-          <button
-            type="button"
-            onClick={() =>
-              exportOperations(
-                `chops-operations-${periodFilename}.csv`,
-                periodOps,
-              )
-            }
-          >
-            <Download size={16} />
-            {t("Export operations CSV")}
-          </button>
-
-          <button
-            type="button"
-            onClick={() =>
-              exportOperations("chops-all-operations.csv", operations)
-            }
-          >
-            <Download size={16} />
-            {t("Export full history CSV")}
-          </button>
-
-          <button
-            type="button"
-            onClick={() =>
-              downloadCSV(
-                "chops-inventory-current.csv",
-                [
-                  "SKU",
-                  "Product",
-                  "Variant",
-                  "Category",
-                  "Barcode",
-                  "Exhibition",
-                  "Warehouse",
-                  "Total",
-                  "Cost",
-                  "Price",
-                ],
-                inventoryRows,
-              )
-            }
-          >
-            <Download size={16} />
-            {t("Export inventory CSV")}
-          </button>
-
-          <button
-            type="button"
-            onClick={() =>
-              exportOperations(
-                `chops-losses-${periodFilename}.csv`,
-                periodOps.filter((op) => op.kind === "loss"),
-              )
-            }
-          >
-            <Download size={16} />
-            {t("Export losses CSV")}
-          </button>
-
-          <button
-            type="button"
-            onClick={() =>
-              exportOperations(
-                `chops-counts-${periodFilename}.csv`,
-                periodOps.filter((op) => op.kind === "count"),
-              )
-            }
-          >
-            <Download size={16} />
-            {t("Export counts CSV")}
-          </button>
-
-          <button
-            type="button"
-            disabled={!closings}
-            onClick={() =>
-              downloadJSON(demoMode ? "chops-demo-backup.json" : "chops-api-backup.json", {
-                app: "Chops",
-                ...(snapshot && {
-                  branches: snapshot.branches,
-                  locations: snapshot.areas,
-                  physical: snapshot.physical,
-                }),
-                exportedAt: new Date().toISOString(),
-                items,
-                balances,
-                operations,
-                closings,
-              })
-            }
-          >
-            <Download size={16} />
-            {t("Export JSON backup")}
-          </button>
-
-          <button type="button" onClick={() => window.print()}>
-            <Printer size={16} />
-            {t("Print report / Save PDF")}
-          </button>
-        </div>
-      </section>
-
-      <section className="reports-panel">
-        <h3>
-          <CalendarCheck size={18} />
-          {t("Period closing")}
-        </h3>
-
-        <p className="reports-footnote">
-          {t(
-            "Closing stores a snapshot; it does not clear operations or reset inventory.",
-          )}
-        </p>
-
-        <div className="reports-close-row">
-          <label>
-            {t("Closing name")}
-            <input
-              value={closingName}
-              maxLength={80}
-              disabled={pending}
-              placeholder={new Date().toLocaleDateString(locale, { month: "long", year: "numeric" })}
-              onChange={(e) => setClosingName(e.target.value)}
-            />
-          </label>
-
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={pending || loading || !closings || period === "all" || !validPeriod}
-            onClick={createClosing}
-          >
-            {t("Close selected period")}
-          </button>
-        </div>
-
-        {message && (
-          <p className="reports-success" role="status">
-            {message}
+          <p className="reports-footnote">
+            {t(
+              "Closing stores a snapshot; it does not clear operations or reset inventory.",
+            )}
           </p>
-        )}
 
-        {error && (
-          <p className="reports-error" role="alert">
-            {error}
-          </p>
-        )}
+          <div className="reports-close-row">
+            <label>
+              {t("Closing name")}
+              <input
+                value={closingName}
+                maxLength={80}
+                disabled={pending}
+                placeholder={new Date().toLocaleDateString(locale, { month: "long", year: "numeric" })}
+                onChange={(e) => setClosingName(e.target.value)}
+              />
+            </label>
 
-        <div className="reports-history">
-          <h4>{t("Closing history")}</h4>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={pending || loading || !closings || period === "all" || !validPeriod}
+              onClick={createClosing}
+            >
+              {t("Close selected period")}
+            </button>
+          </div>
 
-          {!closings ? (
-            <p className="reports-error" role="alert">
-              {language === "es"
-                ? "No se pudo leer el historial de cierres. Revisa el almacenamiento del navegador."
-                : "Could not read closing history. Check browser storage."}
+          {message && (
+            <p className="reports-success" role="status">
+              {message}
             </p>
-          ) : closings.length === 0 ? (
-            <p className="reports-footnote">{t("No closings yet.")}</p>
-          ) : (
-            closings.map((closing) => (
-              <div className="reports-close" key={closing.id}>
-                <div>
-                  <strong>{closing.name}</strong>
-                  <small>
-                    {closing.start} — {closing.end}
-                    {" · "}
-                    {new Date(closing.createdAt).toLocaleString(locale)}
-                  </small>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    downloadJSON(
-                      `chops-closing-${closing.start}_${closing.end}.json`,
-                      closing,
-                    )
-                  }
-                >
-                  <Download size={15} />
-                  {t("Download closing")}
-                </button>
-              </div>
-            ))
           )}
-        </div>
-      </section>
+
+          {error && (
+            <p className="reports-error" role="alert">
+              {error}
+            </p>
+          )}
+
+          <div className="reports-history">
+            <h4>{t("Closing history")}</h4>
+
+            {!closings ? (
+              <p className="reports-error" role="alert">
+                {language === "es"
+                  ? "No se pudo leer el historial de cierres. Revisa el almacenamiento del navegador."
+                  : "Could not read closing history. Check browser storage."}
+              </p>
+            ) : closings.length === 0 ? (
+              <p className="reports-footnote">{t("No closings yet.")}</p>
+            ) : (
+              closings.map((closing) => (
+                <div className="reports-close" key={closing.id}>
+                  <div>
+                    <strong>{closing.name}</strong>
+                    <small>
+                      {closing.start} — {closing.end}
+                      {" · "}
+                      {new Date(closing.createdAt).toLocaleString(locale)}
+                    </small>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      downloadJSON(
+                        `chops-closing-${closing.start}_${closing.end}.json`,
+                        closing,
+                      )
+                    }
+                  >
+                    <Download size={15} />
+                    {t("Download closing")}
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+        </section>
+      </div>
 
       <section className="reports-panel">
         <h3>{t("Movement History")}</h3>
@@ -636,12 +604,12 @@ export default function ReportsPage() {
                   return (
                     <tr key={op.id}>
                       <td>{new Date(op.createdAt).toLocaleString(locale)}</td>
-                      <td>{t(op.kind)}</td>
-                      <td>
+                      <td data-label={t("Movement")}>{t(op.kind)}</td>
+                      <td data-label={t("Product")}>
                         {product?.name ?? op.sku} {product?.variant}
                       </td>
-                      <td>{op.quantity}</td>
-                      <td>{op.reason || "—"}</td>
+                      <td data-label={t("Quantity")}>{op.quantity}</td>
+                      <td data-label={t("Reason")}>{op.reason || "—"}</td>
                     </tr>
                   );
                 })}
@@ -657,6 +625,6 @@ export default function ReportsPage() {
             : "Closings are stored in server memory and are cleared when the API restarts.",
         )}
       </p>
-    </section>
+    </Workspace>
   );
 }

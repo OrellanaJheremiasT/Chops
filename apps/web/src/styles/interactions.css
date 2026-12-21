@@ -17,12 +17,8 @@
   [role="tab"],
   .nav-link,
   .btn,
-  .theme-toggle,
   .menu-toggle,
   .sidebar-close,
-  .location-tab,
-  .inventory-tab,
-  .inventory-filter,
   .ops-segment button,
   .chops-stacked-bars__switch button,
   .product-icon-button,
@@ -47,14 +43,10 @@
 :is(
     .btn,
     a.btn,
-    .theme-toggle,
     .menu-toggle,
     .sidebar-close,
     .nav-link,
     [role="tab"],
-    .location-tab,
-    .inventory-tab,
-    .inventory-filter,
     .ops-segment button,
     .chops-stacked-bars__switch button,
     .product-icon-button,
@@ -82,9 +74,6 @@
   }
   :is(
       [role="tab"],
-      .location-tab,
-      .inventory-tab,
-      .inventory-filter,
       .ops-segment button
     ):not(.active):not([aria-selected="true"]):hover {
     background-color: var(--primary-soft);
@@ -93,13 +82,8 @@
 }
 
 /* 4. Tabs / segmented controls: selected state fades in, never jumps */
-:is(
-  [role="tab"],
-  .location-tab,
-  .inventory-tab,
-  .ops-segment button
-)[aria-selected="true"],
-:is(.location-tab, .inventory-tab, .ops-segment button).active {
+[role="tab"][aria-selected="true"],
+.ops-segment button.active {
   animation: chops-pop var(--dur-base) var(--ease-out);
 }
 @keyframes chops-pop {
@@ -113,7 +97,7 @@
 
 /* 5. Consistent keyboard focus */
 :is(button, a, [role="tab"], input, select, textarea):focus-visible {
-  outline: 2px solid var(--primary);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
