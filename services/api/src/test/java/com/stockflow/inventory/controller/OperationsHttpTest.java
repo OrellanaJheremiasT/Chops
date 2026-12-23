@@ -26,6 +26,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
+@org.springframework.context.annotation.Import(com.stockflow.auth.OperatorHttpTestConfig.class)
 @AutoConfigureMockMvc
 class OperationsHttpTest {
     @Autowired MockMvc http;
