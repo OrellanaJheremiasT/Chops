@@ -1,3 +1,4 @@
+import RouteFallback from "../components/RouteFallback";
 import Workspace from "../components/Workspace";
 import StockTabs from "../components/StockTabs";
 import Metric from "../components/Metric";
@@ -76,6 +77,8 @@ export default function StockCountPage() {
     setDraft(null);
     setNote("");
   });
+  if (stock.loading) return <RouteFallback />;
+
   const header = (
     <OperationHeader title="Physical Stock Count"
       description="Compare physical stock against registered stock and document differences."
