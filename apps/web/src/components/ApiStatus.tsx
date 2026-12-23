@@ -1,6 +1,7 @@
+import { Skeleton } from "./Skeleton";
 // Probe the health endpoint only in API mode because Pages can run entirely from static assets.
 import { useEffect, useState } from "react";
-import { CheckCircle2, XCircle, LoaderCircle } from "lucide-react";
+import { CheckCircle2, XCircle } from "lucide-react";
 
 import { demoMode, getApiHealth } from "../api/client";
 import { useLanguage } from "../i18n/languageHook";
@@ -57,15 +58,13 @@ export default function ApiStatus() {
     <button
       type="button"
       className={`api-status ${status}`}
-      title={description}
+      title={status === "checking" ? undefined : description}
       aria-label={description}
       onClick={() => {
         setStatus("checking");
         setRefreshKey((current) => current + 1);
       }}
     >
-      {status === "checking" && <LoaderCircle size={16} aria-hidden="true" />}
-
       {status === "online" && (
         <CheckCircle2
           size={16}
@@ -79,7 +78,7 @@ export default function ApiStatus() {
       )}
 
       API
-      <span>{t({ checking: "Loading…", online: "Connected", offline: "Offline" }[status])}</span>
+      {status === "checking" ? <Skeleton width={60} /> : <span>{t(status === "online" ? "Connected" : "Offline")}</span>}
     </button>
   );
 }
