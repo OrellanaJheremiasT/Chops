@@ -1,3 +1,4 @@
+import RouteFallback from "../components/RouteFallback";
 import Workspace from "../components/Workspace";
 import Metric from "../components/Metric";
 import StockBadge from "../components/StockBadge";
@@ -157,7 +158,7 @@ export default function ProductsPage() {
 
   const [stockBySku, setStockBySku] = useState<Record<string, number>>({});
   const [stockLoading, setStockLoading] = useState(!inventoryDemoMode);
-  const [stockError, setStockError] = useState(false);
+  const [stockError, setStockError] = useState<false | "session" | "network">(false);
   const [version, setVersion] = useState(0);
 
   useEffect(() => {
@@ -192,10 +193,10 @@ export default function ProductsPage() {
         }
         setStockBySku(totals);
       })
-      .catch(() => {
+      .catch((cause: unknown) => {
         if (controller.signal.aborted) return;
         setStockBySku({});
-        setStockError(true);
+        setStockError(cause instanceof ApiError && cause.status === 401 ? "session" : "network");
       })
       .finally(() => {
         if (!controller.signal.aborted) setStockLoading(false);
@@ -453,9 +454,11 @@ export default function ProductsPage() {
     filteredProducts.flatMap(product => visibleVariants(product).map(variant => skuStock(variant.sku))),
     threshold,
   );
+  if (loading || stockLoading) return <RouteFallback />;
+
   const stockDescription = stockError
     ? t("Could not retrieve stock balances")
-    : stockLoading ? t("Loading…") : t("Total stock across all locations");
+    : t("Total stock across all locations");
   const panel = (
     <>
       <h3>{t("Alerts")}</h3>
@@ -475,7 +478,7 @@ export default function ProductsPage() {
           <h2>{t("Products")}</h2>
           <p>{t("Manage your product catalog and SKU variants.")}</p>
         </div>
-        <RefreshAction refresh={reloadProducts} disabled={loading || working} retry={loadError !== null || stockError} />
+        <RefreshAction refresh={reloadProducts} disabled={loading || working} retry={loadError !== null || Boolean(stockError)} />
         <button
           type="button"
           className="btn btn-primary"
@@ -526,7 +529,7 @@ export default function ProductsPage() {
 
       {!inventoryDemoMode && stockError && (
         <p className="product-form-error" role="alert">
-          {spanish
+          {stockError === "session" ? t("Sign in to see stock balances.") : spanish
             ? "No se pudieron cargar las existencias. Pulsa Actualizar para reintentar."
             : "Could not load inventory balances. Use Refresh to try again."}
         </p>
@@ -546,14 +549,6 @@ export default function ProductsPage() {
           </thead>
 
           <tbody>
-            {loading && (
-              <tr>
-                <td colSpan={6} className="products-empty">
-                  {t("Loading…")}
-                </td>
-              </tr>
-            )}
-
             {!loading &&
               loadError === null &&
               filteredProducts.map((product) => {
@@ -582,8 +577,8 @@ export default function ProductsPage() {
                     </td>
                     <td data-label={t("Price")}>S/ {product.price.toFixed(2)}</td>
                     <td data-label={t("Stock")} title={stockDescription}>
-                      {stockError || stockLoading ? (
-                        <span className="badge badge-info">{stockError ? "—" : "…"}</span>
+                      {stockError ? (
+                        <span className="badge badge-info">—</span>
                       ) : (
                         <StockBadge quantity={units} threshold={threshold} showQuantity />
                       )}
