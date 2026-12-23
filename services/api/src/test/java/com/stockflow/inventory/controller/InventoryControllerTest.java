@@ -26,6 +26,7 @@ import com.stockflow.locations.service.LocationService;
 
 /** Exercise inventory through HTTP so request validation, status codes, and movement effects are checked together. */
 @SpringBootTest
+@org.springframework.context.annotation.Import(com.stockflow.auth.OperatorHttpTestConfig.class)
 @AutoConfigureMockMvc
 
 /** Verifica las reglas y los resultados observables de InventoryController. */
