@@ -1,3 +1,4 @@
+import RouteFallback from "../components/RouteFallback";
 import Workspace from "../components/Workspace";
 import ViewTabs from "../components/ViewTabs";
 import Metric from "../components/Metric";
@@ -231,6 +232,8 @@ export default function InventoryPage() {
 
   const colSpan = tab === "total" ? 8 : 6;
 
+  if (loading) return <RouteFallback />;
+
   const panel = (
     <>
       <h3>{t("Summary")}</h3>
@@ -327,17 +330,7 @@ export default function InventoryPage() {
       </div>
 
       {/* LOADING / ERROR / INVENTORY */}
-      {loading ? (
-        <p
-          className="products-note"
-          role="status"
-        >
-          {translate(
-            "Loading inventory from the API...",
-            "Cargando inventario desde la API...",
-          )}
-        </p>
-      ) : error ? (
+      {error ? (
         <div
           role="alert"
           className="products-note"
