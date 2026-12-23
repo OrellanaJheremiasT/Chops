@@ -1,3 +1,4 @@
+import RouteFallback from "../components/RouteFallback";
 import Workspace from "../components/Workspace";
 import { useSubmission } from "../components/useSubmission";
 import { findItems } from "../demo/operationsHelpers";
@@ -285,6 +286,8 @@ export default function CheckoutPage() {
     setPaymentMethod("cash");
     setError("");
   });
+
+  if (stock.loading) return <RouteFallback />;
 
   const header = (
     <OperationHeader title="Sales" description="Create a sale using exhibition stock."
