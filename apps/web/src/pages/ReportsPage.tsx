@@ -1,3 +1,4 @@
+import RouteFallback from "../components/RouteFallback";
 import Workspace from "../components/Workspace";
 import Metric from "../components/Metric";
 import { ApiError, demoMode } from "../api/client";
@@ -276,6 +277,8 @@ export default function ReportsPage() {
       if (!demoMode) refresh();
     }
   });
+
+  if (loading) return <RouteFallback />;
 
   const header = (
     <OperationHeader title="Reports & Analytics"

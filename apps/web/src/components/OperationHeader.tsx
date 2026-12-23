@@ -26,7 +26,6 @@ export default function OperationHeader({ title, description, loading, error, pe
         {children}
         {!demoMode && <RefreshAction refresh={refresh} disabled={loading || pending} retry={!!error} />}
       </header>
-      {loading && <p role="status">{t("Loading…")}</p>}
       {error && <p className="ops-error" role="alert">{t(error)}</p>}
     </>
   );

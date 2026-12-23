@@ -1,3 +1,4 @@
+import RouteFallback from "../components/RouteFallback";
 import Workspace from "../components/Workspace";
 import StockTabs from "../components/StockTabs";
 import Metric from "../components/Metric";
@@ -74,6 +75,8 @@ export default function LossesPage() {
     setQuantity("");
     setNote("");
   });
+  if (stock.loading) return <RouteFallback />;
+
   const header = (
     <OperationHeader title="Losses & Shrinkage"
       description="Record expired, damaged or unsellable units. Do not delete catalog products."

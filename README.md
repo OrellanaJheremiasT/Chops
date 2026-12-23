@@ -123,14 +123,33 @@ npm run dev
 On Windows PowerShell, if the execution policy blocks `npm.ps1`, run `npm.cmd install` and `npm.cmd run dev` instead.
 
 Open `http://localhost:5173` in your browser. During local development, Vite proxies `/api` requests to `http://localhost:8080`.
+If that port is already in use, start Spring on a free local port and set
+`CHOPS_DEV_PROXY_TARGET` to its origin in `apps/web/.env.development.local` before
+starting Vite. A value exported in the terminal takes precedence. For registration
+and Account, use the same dev API that serves `/api/v1/auth/profile` (401 when
+signed out). A 404 here indicates an older or inactive authentication module.
 
 ## REST API
+
+See the [P2-1 API contract](docs/contrato-api-v1.md) for request and response fields, filters, status codes, error details and examples used by the web client.
+
+For a local operator session, start the API with the `dev` profile and set
+`CHOPS_DEV_PASSWORD` in the backend environment. The username is `operator`.
+The [development login walkthrough](docs/contrato-api-v1.md#sesión-de-desarrollo)
+includes PowerShell commands for startup, login and the protected session check.
+The welcome page links to GitHub, sign-in and account creation. Enter an email or
+existing username, then the password. Pages without an API offers **Open demo**.
+New development accounts last until the API restarts. Open **Settings → Account**
+to edit your profile, photo or password. Use **Settings → Sign out**
+to end it. API clients must retain the session cookie when calling sales,
+inventory and losses. The static Pages demo runs locally without an account.
 
 The backend currently provides endpoints in these areas:
 
 | Area | Base path |
 | --- | --- |
 | API health | `/api/v1/health` |
+| Development login and session | `/api/v1/auth/login`, `/api/v1/auth/session` (dev profile) |
 | Product catalog | `/api/v1/products` |
 | Branches | `/api/v1/branches` |
 | Storage locations | `/api/v1/locations` |

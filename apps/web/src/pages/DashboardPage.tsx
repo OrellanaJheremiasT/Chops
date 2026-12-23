@@ -2,6 +2,7 @@ import { demoMode } from "../api/client";
 import { loadReport } from "../api/reports";
 import { useApiSnapshot } from "../components/useApiSnapshot";
 import OperationHeader from "../components/OperationHeader";
+import RouteFallback from "../components/RouteFallback";
 import { formatCents, sumUnits, saleTotals } from "../features/reports/operationTotals";
 import { Link } from "react-router-dom";
 import { lowStockThreshold, thresholdKey } from "../features/inventory/lowStock";
@@ -53,6 +54,7 @@ export default function DashboardPage() {
     writeStorage(prefsKey, JSON.stringify(next));
   }
 
+  if (loading) return <RouteFallback />;
   if (!demoMode && (!snapshot || loadError)) {
     return <OperationHeader title="Dashboard" loading={loading} error={loadError} refresh={refresh} pending={false} />;
   }

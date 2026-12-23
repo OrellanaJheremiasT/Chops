@@ -1,3 +1,4 @@
+import RouteFallback from "../components/RouteFallback";
 import Workspace from "../components/Workspace";
 import StockTabs from "../components/StockTabs";
 import Metric from "../components/Metric";
@@ -310,9 +311,10 @@ function ApiMovements() {
   }
 
   const choose = { value: "", label: label("Select…", "Selecciona…") };
+  if (loading || losses.loading) return <RouteFallback />;
+
   const panel = (
     <>
-      {losses.loading && <p role="status">{t("Loading…")}</p>}
       {losses.loadError && (
         <>
           <p className="ops-error" role="alert">{t(losses.loadError)}</p>

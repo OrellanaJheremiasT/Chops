@@ -21,6 +21,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** Verify fractional quantities are rejected at the HTTP boundary without changing either balance or movement history. */
 @SpringBootTest
+@org.springframework.context.annotation.Import(com.stockflow.auth.OperatorHttpTestConfig.class)
 @AutoConfigureMockMvc
 class InventoryQuantityHttpTest {
     /** Verifica que una cantidad fraccionaria conserve ambos saldos y el historial. */
