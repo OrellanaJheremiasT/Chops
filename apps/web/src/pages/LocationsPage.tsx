@@ -1,3 +1,4 @@
+import RouteFallback from "../components/RouteFallback";
 import Workspace from "../components/Workspace";
 import ViewTabs from "../components/ViewTabs";
 import Metric from "../components/Metric";
@@ -466,6 +467,8 @@ export default function LocationsPage() {
   const records = tab === "branches" ? branches : locations;
   const active = records.filter(record => record.active).length;
   const inactive = records.length - active;
+  if (loading) return <RouteFallback />;
+
   const panel = (
     <>
       <h3>{t(tab === "branches" ? "Branches" : "Storage Locations")}</h3>
@@ -562,13 +565,7 @@ export default function LocationsPage() {
               </thead>
 
               <tbody>
-                {loading ? (
-                  <tr>
-                    <td colSpan={5} className="products-empty">
-                      {spanish ? "Cargando..." : "Loading..."}
-                    </td>
-                  </tr>
-                ) : loadError ? (
+                {loadError ? (
                   <tr>
                     <td colSpan={5} className="products-empty">
                       {spanish
@@ -642,13 +639,7 @@ export default function LocationsPage() {
               </thead>
 
               <tbody>
-                {loading ? (
-                  <tr>
-                    <td colSpan={6} className="products-empty">
-                      {spanish ? "Cargando..." : "Loading..."}
-                    </td>
-                  </tr>
-                ) : loadError ? (
+                {loadError ? (
                   <tr>
                     <td colSpan={6} className="products-empty">
                       {spanish
