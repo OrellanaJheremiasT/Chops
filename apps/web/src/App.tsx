@@ -1,3 +1,4 @@
+import { Skeleton } from "./components/Skeleton";
 // The application shell owns navigation, theme, and layout. Route-level boundaries keep a failing page from taking down the shell.
 
 import {
@@ -14,6 +15,7 @@ import {
   Route,
   Routes,
   useLocation,
+  useNavigate,
 } from "react-router-dom";
 
 import {
@@ -27,12 +29,19 @@ import {
   Sun,
   Globe,
   Settings,
+  UserRound,
+  ChevronRight,
+  LogOut,
   FileBarChart2,
   Menu,
   X,
 } from "lucide-react";
 
 import ApiStatus from "./components/ApiStatus";
+import RequireSession from "./components/RequireSession";
+import { requestProfile, signOut, type Profile } from "./api/session";
+import Avatar from "./components/Avatar";
+import { demoMode } from "./api/client";
 import { RefreshSlot } from "./components/refreshSlot";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { readStorage, writeStorage } from "./utils/safeStorage";
@@ -48,6 +57,9 @@ import { OperationsProvider } from "./demo/OperationsContext";
 const DashboardPage = lazy(
   () => import("./pages/DashboardPage")
 );
+const LoginPage = lazy(() => import("./pages/LoginPage"));
+const AccountPage = lazy(() => import("./pages/AccountPage"));
+const WelcomePage = lazy(() => import("./pages/WelcomePage"));
 const ProductsPage = lazy(
   () => import("./pages/ProductsPage")
 );
@@ -115,6 +127,49 @@ function AppContent() {
   }, [theme]);
 
   const location = useLocation();
+  const navigate = useNavigate();
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [profileError, setProfileError] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState(false);
+  useEffect(() => {
+    if (demoMode) return;
+    const controller = new AbortController();
+    requestProfile(controller.signal).then(data => {
+      if (!controller.signal.aborted) setProfile(data);
+    }).catch(() => {
+      if (!controller.signal.aborted) setProfileError(true);
+    });
+    return () => controller.abort();
+  }, [retry]);
+
+  async function logout() {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    setLogoutError(false);
+    try {
+      await signOut(new AbortController().signal);
+      navigate("/login", { replace: true });
+    } catch {
+      setLogoutError(true);
+      setLoggingOut(false);
+    }
+  }
+
+  const logoutButton = <>
+    <button className="account-logout" type="button" disabled={loggingOut} onClick={logout}>
+      <LogOut size={16} aria-hidden="true" />{t("Sign out")}
+    </button>
+    {logoutError && <p role="alert">{t("Could not sign out. Please try again.")}</p>}
+  </>;
+  const identity = profile ? <div className="account-identity">
+    <Avatar profile={profile} />
+    <div><strong>{profile.fullName}</strong><small>{profile.email}</small></div>
+  </div> : profileError ? <button className="btn btn-secondary" type="button" onClick={() => {
+    setProfileError(false);
+    setRetry(value => value + 1);
+  }}>{t("Could not load profile. Retry")}</button> : <div role="status" aria-label={t("Loading…")}><Skeleton width="70%" /></div>;
   const [refreshSlot, setRefreshSlot] = useState<HTMLDivElement | null>(null);
   const settingsRef = useRef<HTMLDivElement>(null);
   const route = location.pathname.toLowerCase().replace(/\/+$/, "");
@@ -244,8 +299,19 @@ function AppContent() {
           {t("Settings")}
         </button>
         <div ref={settingsRef} popover="auto" id="settings" className="settings-panel"
-          role="group" aria-labelledby="settings-heading">
-          <h2 id="settings-heading">{t("Settings")}</h2>
+          role="group" aria-label={t("Settings")}>
+          {!demoMode && <>
+            {identity}
+            <hr />
+            <button type="button" onClick={() => {
+              settingsRef.current?.hidePopover();
+              setMenuOpen(false);
+              navigate("/account");
+            }}>
+              <UserRound size={17} aria-hidden="true" />{t("Account")}
+              <ChevronRight size={15} style={{ marginLeft: "auto" }} aria-hidden="true" />
+            </button>
+          </>}
           <button type="button" onClick={() => setLanguage(language === "en" ? "es" : "en")}>
             <Globe size={17} aria-hidden="true" />
             {t("Language")}
@@ -263,6 +329,7 @@ function AppContent() {
           <hr />
           <ApiStatus />
           <div ref={setRefreshSlot} />
+          {!demoMode && <><hr />{logoutButton}</>}
         </div>
       </aside>
 
@@ -311,6 +378,9 @@ function AppContent() {
             >
               <RefreshSlot.Provider value={refreshSlot}>
                 <Routes>
+                  {!demoMode && <Route path="/account" element={profile
+                    ? <AccountPage profile={profile} onSave={setProfile} logout={logoutButton} />
+                    : profileError ? identity : <RouteFallback />} />}
                   <Route
                     path="/"
                     element={
@@ -336,30 +406,13 @@ function AppContent() {
                     element={<LocationsPage />}
                   />
 
-                  <Route
-                    path="/inventory"
-                    element={<InventoryPage />}
-                  />
-
-                  <Route
-                    path="/inventory/count"
-                    element={<StockCountPage />}
-                  />
-
-                  <Route
-                    path="/checkout"
-                    element={<CheckoutPage />}
-                  />
-
-                  <Route
-                    path="/stock-movements"
-                    element={<MovementsPage />}
-                  />
-
-                  <Route
-                    path="/losses"
-                    element={<LossesPage />}
-                  />
+                  <>
+                    <Route path="/inventory" element={<InventoryPage />} />
+                    <Route path="/inventory/count" element={<StockCountPage />} />
+                    <Route path="/checkout" element={<CheckoutPage />} />
+                    <Route path="/stock-movements" element={<MovementsPage />} />
+                    <Route path="/losses" element={<LossesPage />} />
+                  </>
 
                   <Route
                     path="/reports"
@@ -387,7 +440,21 @@ export default function App() {
       <ToastProvider>
         <ErrorBoundary>
           <OperationsProvider>
-            <AppContent />
+            {demoMode ? <Routes>
+              <Route path="/" element={<Suspense fallback={<RouteFallback />}><WelcomePage /></Suspense>} />
+              <Route path="/*" element={<AppContent />} />
+            </Routes> : (
+              <Suspense fallback={<RouteFallback />}>
+                <Routes>
+                  <Route path="/" element={<WelcomePage />} />
+                  <Route path="/login" element={<LoginPage key="login" />} />
+                  <Route path="/register" element={<LoginPage key="register" />} />
+                  <Route element={<RequireSession />}>
+                    <Route path="/*" element={<AppContent />} />
+                  </Route>
+                </Routes>
+              </Suspense>
+            )}
           </OperationsProvider>
         </ErrorBoundary>
       </ToastProvider>
