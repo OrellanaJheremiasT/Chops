@@ -32,10 +32,14 @@ export async function apiRequest<T>(
 
   const response = await fetch(`${API_BASE_URL}${path}`, {
     ...options,
+    credentials: "include",
     headers,
   });
 
   if (!response.ok) {
+    if (response.status === 401 && !["/api/v1/auth/login", "/api/v1/auth/session"].includes(path) && typeof window !== "undefined") {
+      window.dispatchEvent(new Event("chops-session-required"));
+    }
     let message = `HTTP ${response.status}`;
     const body: unknown = await response.json().catch(() => null);
 
